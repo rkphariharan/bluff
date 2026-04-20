@@ -1,16 +1,26 @@
-# Bluff Demo (YC S2026)
+# Bluff
 
-This folder contains a full-stack **Bluff** demo based on your product deck:
-- **Frontend:** Next.js (Vercel-ready)
-- **Backend:** FastAPI (local/cloud deploy ready)
-- **Core demo flow:** multimodal search → AI ranking → real-time comparison cards/table → one-click redirect
+Full-stack MVP for Bluff.
 
-## Project structure
+- Frontend: Next.js (Vercel-ready)
+- Backend: FastAPI
+- Flow: search by text/voice/image -> compare providers -> add to cart -> redirect per platform
 
-- `frontend/` Next.js UI/UX demo and mock API fallback
-- `backend/` FastAPI service exposing `/search` and `/health`
+## Current Product Scope
 
-## Quick start (frontend only for Vercel demo)
+- Minimal homepage UI with `BLUFF` brand + Login button
+- Login/Signup profile capture (`name`, `email`, `contact number`, `password`)
+- Categories: `ecom`, `qcom`, `food`, `travel`, `ticket`
+- Simple comparison table: provider, cost, time, rating, redirect
+- Cart for multi-platform items with grouped checkout redirects
+- Profile section to link supported apps (personalization demo)
+
+## Project Structure
+
+- `frontend/` Next.js UI, mock APIs, local cart/profile state
+- `backend/` FastAPI `/search`, `/auth/signup`, `/auth/login`
+
+## Run Frontend
 
 ```bash
 cd frontend
@@ -20,11 +30,7 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-> If `NEXT_PUBLIC_API_BASE_URL` is empty, frontend uses built-in mock API at `/api/mock/search`.
-
-## Full stack local run
-
-### 1) Run backend
+## Run Full Stack
 
 ```bash
 cd backend
@@ -32,41 +38,8 @@ cd backend
 "c:/Users/h19/OneDrive - Capgemini/Desktop/vscode/.py-global/Scripts/python.exe" -m uvicorn app.main:app --reload --port 8000
 ```
 
-### 2) Run frontend against backend
-
-Create `frontend/.env.local`:
+Set `frontend/.env.local`:
 
 ```env
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ```
-
-Then:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-## Vercel deployment (recommended demo path)
-
-1. Push `bluff/frontend` to GitHub.
-2. Import the repo/project in Vercel.
-3. Set root directory to `bluff/frontend`.
-4. Build command: `npm run build`
-5. Output: default Next.js output
-6. Optional env var: `NEXT_PUBLIC_API_BASE_URL` (if your FastAPI backend is deployed separately).
-
-## Backend cloud deploy options
-
-- Render / Railway / Fly.io for FastAPI
-- Keep CORS enabled for Vercel domain
-- Point Vercel env var `NEXT_PUBLIC_API_BASE_URL` to backend URL
-
-## Notes from deck implemented
-
-- Single-strip multimodal input (`text`, `voice`, `image` modes)
-- Multi-category comparison (`groceries`, `travel`, `healthcare`, etc.)
-- Personalized ranking signal (`price`, `rating`, `speed`, user context)
-- One-click redirect to source app
-- Lean canvas and roadmap sections for investor storytelling
