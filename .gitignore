@@ -7,6 +7,11 @@ frontend/.env.local
 backend/.venv/
 backend/__pycache__/
 backend/.pytest_cache/
+backend/app/data/users.json
+
+# Temp / patch artifacts
+files/
+frontend/app/page.tsx.bak
 
 # OS
 .DS_Store

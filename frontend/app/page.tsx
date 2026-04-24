@@ -23,6 +23,33 @@ const DEMO_SEARCHES: { label: string; query: string; category: Category }[] = [
   { label: "🚕 Airport cab", query: "airport cab", category: "travel" },
 ];
 
+const SEARCH_URL_PATTERNS: Record<string, string> = {
+  Amazon: "https://www.amazon.in/s?k=",
+  Flipkart: "https://www.flipkart.com/search?q=",
+  Croma: "https://www.croma.com/search/?text=",
+  Meesho: "https://www.meesho.com/search?q=",
+  Myntra: "https://www.myntra.com/",
+  Nykaa: "https://www.nykaa.com/search/result/?q=",
+  Blinkit: "https://blinkit.com/s/?q=",
+  Zepto: "https://www.zeptonow.com/search?query=",
+  Instamart: "https://www.swiggy.com/instamart/search?query=",
+  "BigBasket Now": "https://www.bigbasket.com/ps/?q=",
+  Swiggy: "https://www.swiggy.com/search?query=",
+  Zomato: "https://www.zomato.com/search?q=",
+  EatSure: "https://www.eatsure.com/search?q=",
+  Dunzo: "https://www.dunzo.com/search?query=",
+  MakeMyTrip: "https://www.makemytrip.com/search?query=",
+  Ixigo: "https://www.ixigo.com/search?query=",
+  Cleartrip: "https://www.cleartrip.com/search?query=",
+  Rapido: "https://www.rapido.bike/?q=",
+  Ola: "https://www.olacabs.com/?q=",
+  Uber: "https://www.uber.com/in/en/?q=",
+  BookMyShow: "https://in.bookmyshow.com/explore/home?q=",
+  "Paytm Insider": "https://insider.in/search?q=",
+  District: "https://www.district.in/search?q=",
+  Kyazoonga: "https://www.kyazoonga.com/search?q=",
+};
+
 export default function HomePage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
@@ -41,6 +68,14 @@ export default function HomePage() {
   const [checkoutSummary, setCheckoutSummary] = useState<string[]>([]);
   const menuRef = useRef<HTMLDivElement>(null);
   const profileBtnRef = useRef<HTMLButtonElement>(null);
+
+  function getProviderSearchUrl(offer: Pick<ExtendedOffer, "appName" | "title" | "redirectUrl">, searchText?: string) {
+    const queryText = (searchText ?? offer.title ?? "").trim();
+    if (!queryText) return offer.redirectUrl;
+    const prefix = SEARCH_URL_PATTERNS[offer.appName];
+    if (!prefix) return `${offer.redirectUrl}${offer.redirectUrl.includes("?") ? "&" : "?"}q=${encodeURIComponent(queryText)}`;
+    return `${prefix}${encodeURIComponent(queryText)}`;
+  }
 
   const { cart, total, cartByProvider, addToCart, removeFromCart, clearCart } = useCart();
   const { comparisons, loading, error, hasSearched, runSearch, reset } = useSearch();
@@ -77,10 +112,10 @@ export default function HomePage() {
     return () => document.removeEventListener("mousedown", handler);
   }, [profileMenuOpen]);
 
-  // Demo mode: pre-fill from ?demo=true or ?q=...
+  // Demo mode: pre-fill from ?demo=... or ?q=...
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const demoQ = params.get("q");
+    const demoQ = params.get("q") ?? params.get("demo");
     const demoCategory = params.get("cat") as Category | null;
     if (demoQ) {
       setQuery(demoQ);
@@ -120,8 +155,72 @@ export default function HomePage() {
       const t = items.reduce((s, i) => s + i.price, 0);
       return `${items[0]?.appName ?? `Provider ${pn}`}: ${items.length} item(s) · ₹${t.toFixed(0)}`;
     });
+    providers.forEach((providerNumber) => {
+      const providerItems = cartByProvider[providerNumber] ?? [];
+      const representative = providerItems[0];
+      if (!representative) return;
+      const targetUrl = getProviderSearchUrl(representative);
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
+    });
     setCheckoutSummary(summary);
-    setCheckoutMessage("Order placed! Redirecting to each provider for fulfillment.");
+    setCheckoutMessage("Order placed! Opened provider tabs for fulfillment.");
+  }
+
+  function handleVoiceCapture() {
+    const browserWindow = window as Window & {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        start: () => void;
+        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        start: () => void;
+        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+      };
+    };
+    const Recognition = browserWindow.SpeechRecognition ?? browserWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setCheckoutMessage("Voice search is not supported in this browser.");
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = "en-IN";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const spokenText = event.results[0]?.[0]?.transcript?.trim();
+      if (!spokenText) return;
+      setQuery(spokenText);
+      setSelectedProviderByItem({});
+      setSelectedVariantByItem({});
+      runSearch(spokenText, category, "voice");
+    };
+    recognition.onerror = () => {
+      setCheckoutMessage("Could not capture voice. Please try again.");
+    };
+    recognition.start();
+  }
+
+  function handleImageUpload(file: File | null) {
+    setImageFileName(file?.name ?? null);
+    if (!file) return;
+    const filenameQuery = file.name
+      .replace(/\.[^/.]+$/, "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!filenameQuery) return;
+    setQuery(filenameQuery);
+    setSelectedProviderByItem({});
+    setSelectedVariantByItem({});
+    runSearch(filenameQuery, category, "image");
   }
 
   function handleLogout() {
@@ -200,7 +299,7 @@ export default function HomePage() {
                           <div key={pn} className="rounded-lg border border-zinc-800 p-2">
                             <div className="mb-1 flex justify-between">
                               <p className="text-xs font-semibold text-zinc-100">{items[0]?.appName}</p>
-                              <a href={items[0]?.redirectUrl} target="_blank" rel="noreferrer" className="text-[11px] text-red-300 hover:text-red-200">Open →</a>
+                              <a href={items[0] ? getProviderSearchUrl(items[0]) : "#"} target="_blank" rel="noreferrer" className="text-[11px] text-red-300 hover:text-red-200">Open →</a>
                             </div>
                             {items.map(item => (
                               <div key={item.id} className="flex justify-between text-xs text-zinc-300 py-0.5">
@@ -264,8 +363,8 @@ export default function HomePage() {
         setCategory={(val) => { setCategory(val); if (val) setQuery(""); reset(); }}
         mode={mode} setMode={setMode}
         imageFileName={imageFileName}
-        onImageUpload={(file) => { setImageFileName(file?.name ?? null); }}
-        onVoiceCapture={() => alert("Voice capture coming soon!")}
+        onImageUpload={handleImageUpload}
+        onVoiceCapture={handleVoiceCapture}
         onSubmit={handleSearch}
         loading={loading}
       />
@@ -354,7 +453,7 @@ export default function HomePage() {
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
-                        <a href={selectedProvider.redirectUrl} target="_blank" rel="noreferrer"
+                        <a href={getProviderSearchUrl(selectedProvider)} target="_blank" rel="noreferrer"
                           className="inline-flex w-full justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-medium text-white hover:bg-red-600">
                           Open site →
                         </a>
@@ -387,3 +486,4 @@ export default function HomePage() {
     </main>
   );
 }
+
