@@ -8,10 +8,11 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onSuccess: (user: AuthUser) => void;
+  defaultMode?: "login" | "signup";
 };
 
-export function AuthModal({ open, onClose, onSuccess }: Props) {
-  const [mode, setMode] = useState<"login" | "signup">("signup");
+export function AuthModal({ open, onClose, onSuccess, defaultMode = "signup" }: Props) {
+  const [mode, setMode] = useState<"login" | "signup">(defaultMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [contactNumber, setContactNumber] = useState("");
@@ -20,11 +21,12 @@ export function AuthModal({ open, onClose, onSuccess }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      setMode(defaultMode);
       setError(null);
       setPassword("");
     }
-  }, [open]);
+  }, [open, defaultMode]);
 
   if (!open) {
     return null;
