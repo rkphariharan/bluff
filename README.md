@@ -34,8 +34,8 @@ Open `http://localhost:3000`.
 
 ```bash
 cd backend
-python3 -m pip install -r requirements.txt
-python3 -m uvicorn app.main:app --reload --port 8000
+"c:/Users/h19/OneDrive - Capgemini/Desktop/vscode/.py-global/Scripts/python.exe" -m pip install -r requirements.txt
+"c:/Users/h19/OneDrive - Capgemini/Desktop/vscode/.py-global/Scripts/python.exe" -m uvicorn app.main:app --reload --port 8000
 ```
 
 Set `frontend/.env.local`:
@@ -43,13 +43,3 @@ Set `frontend/.env.local`:
 ```env
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ```
-
-## Demo URLs
-
-Use these shareable links for walkthrough/demo recordings:
-
-- `http://localhost:3000?demo=pizza&cat=food`
-- `http://localhost:3000?demo=iPhone+15&cat=ecom`
-- `http://localhost:3000?demo=movie+tickets&cat=ticket`
-
-`?q=` is also supported, but `?demo=` is recommended for demo sharing.
