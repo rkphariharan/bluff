@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 export async function POST(request: Request) {
   const body = await request.json();
 
-  if (!body.name || !body.email || !body.contactNumber || !body.password) {
-    return NextResponse.json({ detail: "All fields are required" }, { status: 400 });
+  if (!body.name || !body.email || !body.password) {
+    return NextResponse.json({ detail: "Name, email and password are required" }, { status: 400 });
   }
 
   return NextResponse.json({

@@ -37,6 +37,10 @@ export function SearchBar({
 
   return (
     <div className="card p-4 md:p-5">
+      <div className="mb-4 text-center">
+        <p className="text-lg font-bold text-white leading-tight">One Search. Best Deals.</p>
+        <p className="text-sm text-zinc-400">Compare across apps instantly.</p>
+      </div>
       <div className="flex flex-col gap-3">
         <div className="relative">
           <input
@@ -97,11 +101,11 @@ export function SearchBar({
         <button
           onClick={onSubmit}
           disabled={loading || !query.trim()}
-          className="inline-flex items-center justify-center rounded-xl bg-red-700 px-5 py-3 text-sm font-semibold lowercase text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:bg-red-700 disabled:text-white"
+          className="inline-flex items-center justify-center rounded-xl bg-red-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:bg-red-700 disabled:text-white"
           aria-label="Run search"
           title="Run search"
         >
-          {loading ? "..." : "bluff"}
+          {loading ? "..." : "Bluff it"}
         </button>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">

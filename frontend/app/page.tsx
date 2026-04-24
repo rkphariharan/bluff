@@ -31,36 +31,42 @@ const categoryDescriptions: Record<Category, string> = {
   ticket: "Book event & travel tickets"
 };
 
-const variantTemplateByCategory: Partial<
-  Record<
-    Category,
-    {
-      variantLabel: string;
-      subVariantLabel: string;
-      variants: string[];
-      subVariants: string[];
-    }
-  >
-> = {
-  ecom: {
-    variantLabel: "Storage",
-    subVariantLabel: "Color",
-    variants: ["128GB", "256GB", "512GB"],
-    subVariants: ["Black", "Blue", "Pink"]
-  },
-  qcom: {
-    variantLabel: "Pack",
-    subVariantLabel: "Type",
-    variants: ["500ml", "1L", "2L"],
-    subVariants: ["Regular", "Premium", "Organic"]
-  },
-  food: {
-    variantLabel: "Size",
-    subVariantLabel: "Style",
-    variants: ["Regular", "Medium", "Large"],
-    subVariants: ["Classic", "Spicy", "Combo"]
-  }
+type VariantTemplate = {
+  variantLabel: string;
+  subVariantLabel: string;
+  variants: string[];
+  subVariants: string[];
 };
+
+function getSmartVariantTemplate(item: string, itemCategory: Category): VariantTemplate | null {
+  const text = item.toLowerCase();
+  if (itemCategory === "ecom") {
+    if (/(phone|iphone|samsung|oneplus|pixel|redmi|poco|oppo|vivo|realme|nothing)/.test(text)) {
+      return { variantLabel: "Storage", subVariantLabel: "Color", variants: ["128GB", "256GB", "512GB"], subVariants: ["Black", "Blue", "White", "Pink"] };
+    }
+    if (/(laptop|macbook|chromebook|ultrabook)/.test(text)) {
+      return { variantLabel: "RAM", subVariantLabel: "Storage", variants: ["8GB", "16GB", "32GB"], subVariants: ["256GB SSD", "512GB SSD", "1TB"] };
+    }
+    if (/(shirt|jeans|dress|shoes|sneaker|kurta|saree|trouser|jacket|hoodie)/.test(text)) {
+      return { variantLabel: "Size", subVariantLabel: "Color", variants: ["S", "M", "L", "XL"], subVariants: ["Black", "White", "Blue", "Red"] };
+    }
+    if (/(tablet|ipad|watch|headphone|earbud|speaker)/.test(text)) {
+      return { variantLabel: "Variant", subVariantLabel: "Color", variants: ["Base", "Pro", "Max"], subVariants: ["Black", "Silver", "Gold"] };
+    }
+    return null;
+  }
+  if (itemCategory === "qcom") {
+    if (/(milk|oil|juice|water|shampoo|detergent|soap|face wash|body wash)/.test(text)) {
+      return { variantLabel: "Pack Size", subVariantLabel: "Type", variants: ["200ml", "500ml", "1L", "2L"], subVariants: ["Regular", "Premium", "Organic"] };
+    }
+    if (/(rice|flour|sugar|salt|dal|lentil|atta|maida)/.test(text)) {
+      return { variantLabel: "Weight", subVariantLabel: "Type", variants: ["500g", "1kg", "5kg"], subVariants: ["Regular", "Premium", "Organic"] };
+    }
+    return null;
+  }
+  // food, travel, ticket — no context completion needed
+  return null;
+}
 
 type ExtendedOffer = Offer & {
   providerNumber: number;
@@ -127,6 +133,8 @@ export default function HomePage() {
   const [checkoutSummary, setCheckoutSummary] = useState<string[]>([]);
   const [showAccountDetails, setShowAccountDetails] = useState(false);
   const [showCartDetails, setShowCartDetails] = useState(false);
+  const [showCartInMain, setShowCartInMain] = useState(false);
+  const [payingHere, setPayingHere] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const profileBtnRef = useRef<HTMLButtonElement>(null);
@@ -188,6 +196,15 @@ export default function HomePage() {
     }, {});
   }, [cart]);
 
+  const cartByCategory = useMemo(() => {
+    return cart.reduce<Record<string, ExtendedOffer[]>>((groups, item) => {
+      const key = item.category ?? "other";
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(item);
+      return groups;
+    }, {});
+  }, [cart]);
+
   function handleImageUpload(file: File | null) {
     setImageFileName(file ? file.name : null);
   }
@@ -242,8 +259,8 @@ export default function HomePage() {
     return true;
   }
 
-  function getVariantTemplate(itemCategory: Category) {
-    return variantTemplateByCategory[itemCategory] ?? null;
+  function getVariantTemplate(item: string, itemCategory: Category) {
+    return getSmartVariantTemplate(item, itemCategory);
   }
 
   function generateOfferExtensions(offer: Offer, itemCategory: Category): Partial<ExtendedOffer> {
@@ -434,7 +451,7 @@ export default function HomePage() {
       effectiveItems.forEach((item, index) => {
         const detectedCategory = category ?? detectCategoryFromQuery(item);
         const itemId = `${toSlug(item)}-${index}`;
-        const template = getVariantTemplate(detectedCategory);
+        const template = getVariantTemplate(item, detectedCategory);
         const requiresCompletion = Boolean(template) && !isFullySpecified(item, detectedCategory);
 
         if (requiresCompletion) {
@@ -492,6 +509,8 @@ export default function HomePage() {
     setProfileMenuOpen(false);
     setShowAccountDetails(false);
     setShowCartDetails(false);
+    setShowCartInMain(false);
+    setPayingHere(false);
     setHasSearched(false);
     setQuery("");
     setCategory(null);
@@ -526,8 +545,13 @@ export default function HomePage() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-4 py-8 md:px-8">
-      <header className="mb-8 flex justify-end">
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-1 md:px-8">
+      <header className="mb-1 flex items-center justify-between">
+        {user ? (
+          <span className="text-2xl font-extrabold tracking-widest text-red-500">BLUFF</span>
+        ) : (
+          <span />
+        )}
         <div className="relative">
           <button
             ref={profileBtnRef}
@@ -539,12 +563,17 @@ export default function HomePage() {
                 setProfileMenuOpen(!profileMenuOpen);
               }
             }}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition ${
+            className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full border transition ${
               profileMenuOpen ? "border-red-500/60 bg-red-600/10 text-red-400" : "border-red-700/70 text-red-500"
             }`}
             aria-label="Profile"
             title="Profile"
           >
+            {cart.length > 0 && (
+              <span className="pointer-events-none absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[9px] font-bold text-white leading-none">
+                {cart.length > 9 ? "9+" : cart.length}
+              </span>
+            )}
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 20c2-4 5-6 8-6s6 2 8 6" />
@@ -579,70 +608,17 @@ export default function HomePage() {
                 )}
 
                 <button
-                  onClick={() => setShowCartDetails(!showCartDetails)}
+                  onClick={() => {
+                    setShowCartInMain(true);
+                    setProfileMenuOpen(false);
+                    setShowCartDetails(false);
+                  }}
                   className="w-full px-4 py-3 text-left text-sm text-white hover:bg-zinc-900"
                 >
-                  Cart ({cart.length}) {showCartDetails ? "▲" : "▼"}
+                  Cart ({cart.length}) →
                 </button>
 
-                {showCartDetails && (
-                  <div className="bg-zinc-900 p-3 space-y-3 max-h-64 overflow-y-auto">
-                    {Object.keys(cartByProvider).length === 0 ? (
-                      <p className="text-xs text-zinc-400">Cart is empty.</p>
-                    ) : (
-                      Object.entries(cartByProvider)
-                        .sort(([left], [right]) => Number(left) - Number(right))
-                        .map(([provider, items]) => (
-                        <div key={provider} className="rounded-lg border border-zinc-800 p-2">
-                          <div className="mb-2 flex items-center justify-between">
-                            <p className="text-xs font-semibold text-zinc-100">Provider {provider}</p>
-                            <a
-                              href={items[0]?.redirectUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-[11px] text-red-300 hover:text-red-200"
-                            >
-                              Open provider
-                            </a>
-                          </div>
-                          <div className="space-y-1">
-                            {items.map((item) => (
-                              <div key={item.id} className="flex items-center justify-between text-xs text-zinc-300">
-                                <span className="truncate pr-2">{item.title} ({item.category})</span>
-                                <div className="flex items-center gap-2">
-                                  <span>₹{item.price.toFixed(0)}</span>
-                                  <button onClick={() => handleRemoveFromCart(item.id)} className="text-red-300 hover:text-red-200">
-                                    ✕
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                    {cart.length > 0 && (
-                      <div className="rounded-lg border border-zinc-800 p-2">
-                        <p className="text-xs text-zinc-400">Total</p>
-                        <p className="text-sm font-semibold text-white">₹{total.toFixed(0)}</p>
-                        <button
-                          onClick={handlePlaceOrder}
-                          className="mt-2 w-full rounded-md bg-red-700/80 px-2 py-1 text-xs font-medium text-white hover:bg-red-700"
-                        >
-                          Pay full amount & place provider orders
-                        </button>
-                        {checkoutMessage && <p className="mt-1 text-xs text-zinc-300">{checkoutMessage}</p>}
-                        {checkoutSummary.length > 0 && (
-                          <div className="mt-2 space-y-1 rounded-md border border-zinc-800 p-2">
-                            {checkoutSummary.map((line) => (
-                              <p key={line} className="text-[11px] text-zinc-400">{line}</p>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+
 
                 <button
                   onClick={handleLogout}
@@ -657,10 +633,11 @@ export default function HomePage() {
       </header>
 
       {!user ? (
-        <section className="space-y-8">
-          <div className="pt-12 text-center">
-            <h1 className="mb-3 text-4xl font-bold text-white">Bluff</h1>
-            <p className="mb-8 text-lg text-zinc-400">Compare prices across platforms. No hopping.</p>
+        <section className="space-y-5">
+          <div className="pt-1 text-center">
+            <h1 className="mb-2 text-6xl font-extrabold tracking-widest text-red-500">BLUFF</h1>
+            <p className="mb-1 text-2xl font-bold text-white">One Search. Best Deals.</p>
+            <p className="mb-6 text-base text-zinc-400">Compare across apps instantly.</p>
             <button
               onClick={() => {
                 setAuthMode("signup");
@@ -672,7 +649,7 @@ export default function HomePage() {
             </button>
           </div>
 
-          <div className="mt-16 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-8 grid grid-cols-1 gap-3">
             {(["ecom", "qcom", "food", "travel", "ticket"] as Category[]).map((cat) => (
               <div
                 key={cat}
@@ -690,6 +667,81 @@ export default function HomePage() {
         </section>
       ) : (
         <section className="space-y-4">
+          {showCartInMain && (
+            <div className="card p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-white">Your Cart</h2>
+                <button onClick={() => { setShowCartInMain(false); setPayingHere(false); }} className="text-xs text-zinc-400 hover:text-white">✕ Close</button>
+              </div>
+              {cart.length === 0 ? (
+                <p className="text-sm text-zinc-400">Cart is empty. Add items while comparing.</p>
+              ) : (
+                <>
+                  {Object.entries(cartByCategory).map(([cat, items]) => (
+                    <div key={cat} className="rounded-xl border border-zinc-800 p-3 space-y-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-red-400">{cat}</p>
+                      {items.map((item) => (
+                        <div key={item.id} className="flex items-center justify-between gap-2 text-sm text-zinc-200">
+                          <span className="flex-1 truncate">{item.title}</span>
+                          <span className="text-zinc-400">₹{item.price.toFixed(0)}</span>
+                          <a
+                            href={`${item.redirectUrl}${item.redirectUrl.includes("?") ? "&" : "?"}source=app`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded border border-zinc-700 px-2 py-0.5 text-[11px] text-red-300 hover:border-red-500 hover:text-red-200"
+                          >
+                            Go to App
+                          </a>
+                          <button onClick={() => handleRemoveFromCart(item.id)} className="text-red-400 hover:text-red-300 text-xs">✕</button>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  <div className="rounded-xl border border-zinc-700 bg-zinc-900/60 p-3 space-y-3">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-zinc-400">Total ({cart.length} item{cart.length !== 1 ? "s" : ""})</span>
+                      <span className="font-bold text-white">₹{total.toFixed(0)}</span>
+                    </div>
+                    {!payingHere ? (
+                      <button
+                        onClick={() => setPayingHere(true)}
+                        className="w-full rounded-xl bg-red-700 py-2 text-sm font-semibold text-white hover:bg-red-600"
+                      >
+                        Pay Here
+                      </button>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-xs text-zinc-400">Payment of <span className="font-semibold text-white">₹{total.toFixed(0)}</span> will be collected in-app.</p>
+                        <div className="rounded-lg border border-zinc-800 p-2 space-y-1">
+                          {Object.entries(cartByCategory).map(([cat, items]) => (
+                            <div key={cat} className="flex justify-between text-xs text-zinc-300">
+                              <span className="capitalize">{cat}</span>
+                              <span>₹{items.reduce((s, i) => s + i.price, 0).toFixed(0)}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <button
+                          onClick={handlePlaceOrder}
+                          className="w-full rounded-xl bg-green-700 py-2 text-sm font-semibold text-white hover:bg-green-600"
+                        >
+                          Confirm & Pay ₹{total.toFixed(0)}
+                        </button>
+                        {checkoutMessage && <p className="text-xs text-zinc-300">{checkoutMessage}</p>}
+                        {checkoutSummary.length > 0 && (
+                          <div className="space-y-1 rounded-md border border-zinc-800 p-2">
+                            {checkoutSummary.map((line) => (
+                              <p key={line} className="text-[11px] text-zinc-400">{line}</p>
+                            ))}
+                          </div>
+                        )}
+                        <button onClick={() => setPayingHere(false)} className="w-full text-xs text-zinc-500 hover:text-zinc-300">Back</button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           <SearchBar
             query={query}
             setQuery={setQuery}
@@ -717,7 +769,7 @@ export default function HomePage() {
           {error && <p className="text-sm text-red-300">{error}</p>}
 
           {pendingSelections.map((pending) => {
-            const template = getVariantTemplate(pending.category);
+              const template = getVariantTemplate(pending.baseItem, pending.category);
             if (!template) {
               return null;
             }
@@ -776,7 +828,7 @@ export default function HomePage() {
 
           {comparisons.map((comparison, index) => {
             const selectedProvider = selectedProviderByItem[comparison.id];
-            const template = getVariantTemplate(comparison.category);
+            const template = getVariantTemplate(comparison.item, comparison.category);
             const selectedVariant = selectedVariantByItem[comparison.id];
 
             return (
@@ -902,22 +954,14 @@ export default function HomePage() {
                           <p className="text-xs text-yellow-400">★ {selectedProvider.rating.toFixed(1)}</p>
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <a
-                          href={selectedProvider.redirectUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex w-full justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-medium text-white hover:bg-red-600"
-                        >
-                          Open site
-                        </a>
+                      <div className="flex gap-2">
                         <a
                           href={`${selectedProvider.redirectUrl}${selectedProvider.redirectUrl.includes("?") ? "&" : "?"}source=app`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex w-full justify-center rounded-lg border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-200 hover:border-red-500"
+                          className="inline-flex w-full justify-center rounded-lg bg-red-700 px-4 py-2 text-xs font-medium text-white hover:bg-red-600"
                         >
-                          Open app
+                          Open App
                         </a>
                       </div>
                     </div>
