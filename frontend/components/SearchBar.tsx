@@ -17,23 +17,22 @@ type Props = {
   loading: boolean;
 };
 
-const categories: Category[] = ["ecom", "qcom", "food", "travel", "ticket"];
-const modes: InputMode[] = ["text", "voice", "image"];
+const CATEGORIES: Category[] = ["ecom", "qcom", "food", "travel", "ticket"];
 
-export function SearchBar({
-  query,
-  setQuery,
-  category,
-  setCategory,
-  mode,
-  setMode,
-  imageFileName,
-  onImageUpload,
-  onVoiceCapture,
-  onSubmit,
-  loading
-}: Props) {
+const CATEGORY_LABELS: Record<Category, string> = {
+  ecom: "🛒 E-com",
+  qcom: "⚡ Quick",
+  food: "🍔 Food",
+  travel: "🚕 Travel",
+  ticket: "🎬 Tickets",
+};
+
+export function SearchBar({ query, setQuery, category, setCategory, mode, setMode, imageFileName, onImageUpload, onVoiceCapture, onSubmit, loading }: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter") onSubmit();
+  }
 
   return (
     <div className="card p-4 md:p-5">
@@ -41,12 +40,10 @@ export function SearchBar({
         <div className="relative">
           <input
             value={query}
-            onChange={(event) => {
-              setMode("text");
-              setQuery(event.target.value);
-            }}
-            className="w-full rounded-xl border border-zinc-800 bg-black px-4 py-3 pr-28 outline-none ring-red-500/60 transition focus:ring"
-            placeholder="Search"
+            onChange={e => { setMode("text"); setQuery(e.target.value); }}
+            onKeyDown={handleKeyDown}
+            className="w-full rounded-xl border border-zinc-800 bg-black px-4 py-3 pr-28 text-white outline-none ring-red-500/60 transition focus:ring placeholder:text-zinc-600"
+            placeholder="Search anything — pizza, iPhone 15, airport cab…"
           />
 
           <div className="absolute inset-y-0 right-2 flex items-center gap-2">
@@ -94,28 +91,18 @@ export function SearchBar({
 
         {imageFileName && <p className="text-xs text-zinc-400">Uploaded: {imageFileName}</p>}
 
-        <button
-          onClick={onSubmit}
-          disabled={loading || !query.trim()}
-          className="inline-flex items-center justify-center rounded-xl bg-red-700 px-5 py-3 text-sm font-semibold lowercase text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:bg-red-700 disabled:text-white"
-          aria-label="Run search"
-          title="Run search"
-        >
-          {loading ? "..." : "bluff"}
+        <button onClick={onSubmit} disabled={loading || !query.trim()}
+          className="inline-flex items-center justify-center rounded-xl bg-red-700 px-5 py-3 text-sm font-bold lowercase tracking-widest text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60">
+          {loading ? (
+            <span className="flex items-center gap-2"><span className="h-3 w-3 animate-spin rounded-full border border-white border-t-transparent" />comparing…</span>
+          ) : "bluff it"}
         </button>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        {categories.map((item) => (
-          <button
-            key={item}
-            onClick={() => setCategory(category === item ? null : item)}
-            className={`rounded-full border px-3 py-1 text-sm capitalize ${
-              category === item
-                ? "border-red-500 bg-red-600/20 text-red-100"
-                : "border-zinc-700 text-zinc-300 hover:border-zinc-500"
-            }`}
-          >
-            {item}
+        {CATEGORIES.map(cat => (
+          <button key={cat} onClick={() => setCategory(category === cat ? null : cat)}
+            className={`rounded-full border px-3 py-1 text-sm transition ${category === cat ? "border-red-500 bg-red-600/20 text-red-100" : "border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"}` }>
+            {CATEGORY_LABELS[cat]}
           </button>
         ))}
       </div>
