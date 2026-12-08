@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Loader2, MapPin, X } from 'lucide-react';
 import type { IndianLocationPreset } from '../../data/indianLocations';
-import { loginDirectApi, signupDirectApi, sendOtpApi, verifyOtpApi } from '../../services/api';
+import { loginDirectApi, signupDirectApi } from '../../services/api';
 import { signOutFirebase } from '../../services/firebaseClient';
 import type { BluffUser } from '../../types/bluff';
 
@@ -25,13 +25,11 @@ export function ProfileModal({
   onClose,
 }: ProfileModalProps) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [step, setStep] = useState<'details' | 'otp'>('details');
   
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
   const [loginMobile, setLoginMobile] = useState('');
-  const [otp, setOtp] = useState('');
   
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,12 +37,10 @@ export function ProfileModal({
   if (!isOpen) return null;
 
   const resetForm = () => {
-    setStep('details');
-    setOtp('');
     setError(null);
   };
 
-  async function handleSignupSendOtp(e: React.FormEvent) {
+  async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     
@@ -62,40 +58,18 @@ export function ProfileModal({
     
     setIsBusy(true);
     try {
-      await sendOtpApi(cleanMobile, 'signup');
-      setStep('otp');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send OTP.');
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function handleSignupVerify(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    
-    if (otp.length !== 6) {
-      setError('Please enter the 6-digit OTP.');
-      return;
-    }
-    
-    setIsBusy(true);
-    try {
-      const cleanMobile = mobile.replace(/\D/g, '');
-      await verifyOtpApi(cleanMobile, otp);
-      const res = await signupDirectApi({ name, email: email || undefined, mobile: cleanMobile });
+      const res = await signupDirectApi({ name: cleanName, email: email || undefined, mobile: cleanMobile });
       onAuthSuccess(res.user, res.token);
       resetForm();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid OTP. Please try again.');
+      setError(err instanceof Error ? err.message : 'Unable to sign up.');
     } finally {
       setIsBusy(false);
     }
   }
 
-  async function handleLoginSendOtp(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     
@@ -108,40 +82,16 @@ export function ProfileModal({
     
     setIsBusy(true);
     try {
-      await sendOtpApi(cleanMobile, 'login');
-      setStep('otp');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send OTP.');
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function handleLoginVerify(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    
-    if (otp.length !== 6) {
-      setError('Please enter the 6-digit OTP.');
-      return;
-    }
-    
-    setIsBusy(true);
-    try {
-      const cleanMobile = loginMobile.replace(/\D/g, '');
-      await verifyOtpApi(cleanMobile, otp);
       const res = await loginDirectApi(cleanMobile);
       onAuthSuccess(res.user, res.token);
       resetForm();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid OTP. Please try again.');
+      setError(err instanceof Error ? err.message : 'Unable to log in.');
     } finally {
       setIsBusy(false);
     }
   }
-
-  const currentMobile = mode === 'signup' ? mobile : loginMobile;
 
   return (
     <div
@@ -227,232 +177,126 @@ export function ProfileModal({
           </div>
         ) : (
           <>
-            {step === 'details' && (
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-black border border-white/10 mb-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('login');
-                    resetForm();
-                  }}
-                  className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
-                    mode === 'login' ? 'bg-[#00FF00] text-black' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('signup');
-                    resetForm();
-                  }}
-                  className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
-                    mode === 'signup' ? 'bg-[#00FF00] text-black' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Sign Up
-                </button>
-              </div>
-            )}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-black border border-white/10 mb-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  resetForm();
+                }}
+                className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
+                  mode === 'login' ? 'bg-[#00FF00] text-black' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup');
+                  resetForm();
+                }}
+                className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
+                  mode === 'signup' ? 'bg-[#00FF00] text-black' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Sign Up
+              </button>
+            </div>
 
             {mode === 'signup' ? (
-              step === 'details' ? (
-                <form onSubmit={handleSignupSendOtp} className="space-y-3">
-                  <div>
-                    <label htmlFor="bluff-signup-name" className="block text-xs text-slate-300 mb-1">
-                      Name <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      id="bluff-signup-name"
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder=""
-                      className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="bluff-signup-mobile" className="block text-xs text-slate-300 mb-1">
-                      Mobile Number <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      id="bluff-signup-mobile"
-                      type="tel"
-                      inputMode="numeric"
-                      required
-                      value={mobile}
-                      onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      placeholder=""
-                      className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm font-mono text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="bluff-signup-email" className="block text-xs text-slate-300 mb-1">
-                      Email ID <span className="text-slate-500">(optional)</span>
-                    </label>
-                    <input
-                      id="bluff-signup-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder=""
-                      className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                    />
-                  </div>
+              <form onSubmit={handleSignup} className="space-y-3">
+                <div>
+                  <label htmlFor="bluff-signup-name" className="block text-xs text-slate-300 mb-1">
+                    Name <span className="text-red-400">*</span>
+                  </label>
+                  <input
+                    id="bluff-signup-name"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder=""
+                    className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="bluff-signup-mobile" className="block text-xs text-slate-300 mb-1">
+                    Mobile Number <span className="text-red-400">*</span>
+                  </label>
+                  <input
+                    id="bluff-signup-mobile"
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    value={mobile}
+                    onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder=""
+                    className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm font-mono text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="bluff-signup-email" className="block text-xs text-slate-300 mb-1">
+                    Email ID <span className="text-slate-500">(optional)</span>
+                  </label>
+                  <input
+                    id="bluff-signup-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder=""
+                    className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                  />
+                </div>
 
-                  {error && (
-                    <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded-lg px-3 py-2">
-                      {error}
-                    </p>
-                  )}
+                {error && (
+                  <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded-lg px-3 py-2">
+                    {error}
+                  </p>
+                )}
 
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-                  >
-                    {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                    <span>Send OTP</span>
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleSignupVerify} className="space-y-3">
-                  <div className="rounded-lg border border-[#00FF00]/30 bg-[#0c1606] px-3 py-2 text-xs text-slate-200">
-                    OTP sent to <span className="font-mono text-[#00FF00]">+91 {currentMobile}</span>
-                  </div>
-                  
-                  <div>
-                    <label htmlFor="bluff-signup-otp" className="block text-xs text-slate-300 mb-1">
-                      Enter 6-digit OTP
-                    </label>
-                    <input
-                      id="bluff-signup-otp"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      required
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder=""
-                      className="w-full min-h-[48px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-center text-xl font-mono tracking-[0.5em] text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                    />
-                  </div>
-
-                  {error && (
-                    <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded-lg px-3 py-2">
-                      {error}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isBusy || otp.length !== 6}
-                    className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-                  >
-                    {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                    <span>Verify & Sign Up</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep('details');
-                      setOtp('');
-                      setError(null);
-                    }}
-                    className="w-full text-center text-xs text-slate-400 hover:text-slate-200 transition-colors"
-                  >
-                    ← Back to edit details
-                  </button>
-                </form>
-              )
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  <span>Sign Up</span>
+                </button>
+              </form>
             ) : (
-              step === 'details' ? (
-                <form onSubmit={handleLoginSendOtp} className="space-y-3">
-                  <div>
-                    <label htmlFor="bluff-login-mobile" className="block text-xs text-slate-300 mb-1">
-                      Mobile Number <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      id="bluff-login-mobile"
-                      type="tel"
-                      inputMode="numeric"
-                      required
-                      value={loginMobile}
-                      onChange={(e) => setLoginMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      placeholder=""
-                      className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm font-mono text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                    />
-                  </div>
+              <form onSubmit={handleLogin} className="space-y-3">
+                <div>
+                  <label htmlFor="bluff-login-mobile" className="block text-xs text-slate-300 mb-1">
+                    Mobile Number <span className="text-red-400">*</span>
+                  </label>
+                  <input
+                    id="bluff-login-mobile"
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    value={loginMobile}
+                    onChange={(e) => setLoginMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder=""
+                    className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm font-mono text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                  />
+                </div>
 
-                  {error && (
-                    <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded-lg px-3 py-2">
-                      {error}
-                    </p>
-                  )}
+                {error && (
+                  <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded-lg px-3 py-2">
+                    {error}
+                  </p>
+                )}
 
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-                  >
-                    {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                    <span>Send OTP</span>
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleLoginVerify} className="space-y-3">
-                  <div className="rounded-lg border border-[#00FF00]/30 bg-[#0c1606] px-3 py-2 text-xs text-slate-200">
-                    OTP sent to <span className="font-mono text-[#00FF00]">+91 {currentMobile}</span>
-                  </div>
-                  
-                  <div>
-                    <label htmlFor="bluff-login-otp" className="block text-xs text-slate-300 mb-1">
-                      Enter 6-digit OTP
-                    </label>
-                    <input
-                      id="bluff-login-otp"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      required
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder=""
-                      className="w-full min-h-[48px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-center text-xl font-mono tracking-[0.5em] text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                    />
-                  </div>
-
-                  {error && (
-                    <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/40 rounded-lg px-3 py-2">
-                      {error}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isBusy || otp.length !== 6}
-                    className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-                  >
-                    {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                    <span>Verify & Sign In</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep('details');
-                      setOtp('');
-                      setError(null);
-                    }}
-                    className="w-full text-center text-xs text-slate-400 hover:text-slate-200 transition-colors"
-                  >
-                    ← Back to edit mobile
-                  </button>
-                </form>
-              )
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  <span>Sign In</span>
+                </button>
+              </form>
             )}
           </>
         )}

@@ -2,18 +2,8 @@ import crypto from 'crypto';
 import type { BluffUser } from '../../src/types/bluff.ts';
 import { createUser, getUserByMobile, getUserById } from './mongoService.ts';
 
-interface OtpRecord {
-  otp: string;
-  expiresAt: number;
-  purpose: 'signup' | 'login';
-  verified: boolean;
-}
-
 const SESSION_SECRET =
   process.env.BLUFF_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-
-// OTP stored in memory (short-lived, 5 min expiry)
-const otpStore = new Map<string, OtpRecord>();
 
 function normalizeMobile(raw: string): string {
   const digits = raw.replace(/\D/g, '');
@@ -25,10 +15,6 @@ function normalizeMobile(raw: string): string {
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 160;
-}
-
-function generateOtp(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 // Token valid for 30 days - keep user signed in
@@ -85,74 +71,6 @@ export async function verifySessionToken(token: string): Promise<BluffUser | nul
   }
 }
 
-export async function sendOtp(mobile: string, purpose: 'signup' | 'login'): Promise<{ success: boolean; message: string }> {
-  const cleanMobile = normalizeMobile(mobile);
-  
-  if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-    throw new Error('Please enter a valid 10-digit Indian mobile number.');
-  }
-
-  const existingUser = await getUserByMobile(cleanMobile);
-
-  // For login, user must exist
-  if (purpose === 'login') {
-    if (!existingUser) {
-      throw new Error('This mobile number is not registered. Please Sign Up first.');
-    }
-  }
-
-  // For signup, user must NOT exist
-  if (purpose === 'signup') {
-    if (existingUser) {
-      throw new Error('An account already exists with this mobile number. Please Sign In instead.');
-    }
-  }
-
-  const otp = generateOtp();
-  const expiresAt = Date.now() + 5 * 60 * 1000;
-
-  otpStore.set(cleanMobile, {
-    otp,
-    expiresAt,
-    purpose,
-    verified: false,
-  });
-
-  // TODO: Integrate SMS gateway for production (MSG91, Twilio, etc.)
-  console.log(`📱 OTP for +91 ${cleanMobile}: ${otp} (expires in 5 min, purpose: ${purpose})`);
-
-  return {
-    success: true,
-    message: `OTP sent to +91 ${cleanMobile}`,
-  };
-}
-
-export function verifyOtp(mobile: string, otp: string): { success: boolean; message: string } {
-  const cleanMobile = normalizeMobile(mobile);
-  const record = otpStore.get(cleanMobile);
-
-  if (!record) {
-    throw new Error('No OTP was sent to this number. Please request a new OTP.');
-  }
-
-  if (Date.now() > record.expiresAt) {
-    otpStore.delete(cleanMobile);
-    throw new Error('OTP has expired. Please request a new OTP.');
-  }
-
-  if (record.otp !== otp) {
-    throw new Error('Invalid OTP. Please check and try again.');
-  }
-
-  record.verified = true;
-  otpStore.set(cleanMobile, record);
-
-  return {
-    success: true,
-    message: 'OTP verified successfully.',
-  };
-}
-
 export async function signupDirectUser(input: {
   name: string;
   email?: string;
@@ -172,13 +90,7 @@ export async function signupDirectUser(input: {
     throw new Error('Please enter a valid 10-digit Indian mobile number.');
   }
 
-  // Check OTP verification
-  const otpRecord = otpStore.get(cleanMobile);
-  if (!otpRecord || !otpRecord.verified || otpRecord.purpose !== 'signup') {
-    throw new Error('Please verify your mobile number with OTP first.');
-  }
-
-  // Double-check for duplicate mobile
+  // Check for duplicate mobile
   const existingUser = await getUserByMobile(cleanMobile);
   if (existingUser) {
     otpStore.delete(cleanMobile);
@@ -204,8 +116,6 @@ export async function signupDirectUser(input: {
     }
     throw new Error('Unable to create account. Please try again.');
   }
-  
-  otpStore.delete(cleanMobile);
 
   const token = signToken(id);
   return {
@@ -232,19 +142,10 @@ export async function loginDirectUser(identifier: string): Promise<{ token: stri
     throw new Error('Please enter a valid 10-digit mobile number.');
   }
 
-  // Check OTP verification
-  const otpRecord = otpStore.get(normalizedMob);
-  if (!otpRecord || !otpRecord.verified || otpRecord.purpose !== 'login') {
-    throw new Error('Please verify your mobile number with OTP first.');
-  }
-
   const account = await getUserByMobile(normalizedMob);
   if (!account) {
-    otpStore.delete(normalizedMob);
     throw new Error('This mobile number is not registered. Please Sign Up first.');
   }
-
-  otpStore.delete(normalizedMob);
   
   console.log(`✅ User logged in: ${account.name} (+91 ${account.mobile})`);
 

@@ -11,8 +11,6 @@ import {
   loginDirectUser,
   signupDirectUser,
   verifySessionToken,
-  sendOtp,
-  verifyOtp,
 } from '../services/authService.ts';
 import { runBluffProductChat } from '../services/chatAgentService.ts';
 import { analyzeMultimodalSearch } from '../services/multimodalService.ts';
@@ -131,38 +129,6 @@ bluffRouter.post('/auth/login', async (req, res) => {
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to log in.' });
-  }
-});
-
-bluffRouter.post('/auth/send-otp', async (req, res) => {
-  try {
-    const { mobile, purpose } = req.body ?? {};
-    if (typeof mobile !== 'string') {
-      res.status(400).json({ error: 'Mobile number is required.' });
-      return;
-    }
-    if (purpose !== 'signup' && purpose !== 'login') {
-      res.status(400).json({ error: 'Invalid OTP purpose.' });
-      return;
-    }
-    const result = await sendOtp(mobile, purpose);
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to send OTP.' });
-  }
-});
-
-bluffRouter.post('/auth/verify-otp', (req, res) => {
-  try {
-    const { mobile, otp } = req.body ?? {};
-    if (typeof mobile !== 'string' || typeof otp !== 'string') {
-      res.status(400).json({ error: 'Mobile number and OTP are required.' });
-      return;
-    }
-    const result = verifyOtp(mobile, otp);
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid OTP.' });
   }
 });
 

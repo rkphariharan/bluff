@@ -109,38 +109,6 @@ export async function loginDirectApi(
   return parseApiResponse<{ token: string; user: BluffUser }>(res, 'Failed to log in.');
 }
 
-export async function sendOtpApi(
-  mobile: string,
-  purpose: 'signup' | 'login'
-): Promise<{ success: boolean; message: string }> {
-  const res = await fetchWithWarmupRetry(
-    '/api/auth/send-otp',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mobile, purpose }),
-    },
-    'Failed to send OTP.'
-  );
-  return parseApiResponse<{ success: boolean; message: string }>(res, 'Failed to send OTP.');
-}
-
-export async function verifyOtpApi(
-  mobile: string,
-  otp: string
-): Promise<{ success: boolean; message: string }> {
-  const res = await fetchWithWarmupRetry(
-    '/api/auth/verify-otp',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mobile, otp }),
-    },
-    'Failed to verify OTP.'
-  );
-  return parseApiResponse<{ success: boolean; message: string }>(res, 'Failed to verify OTP.');
-}
-
 export async function sendBluffChatApi(payload: {
   message: string;
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
