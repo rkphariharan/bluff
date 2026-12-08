@@ -1,0 +1,85 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated BLUFF shopper profile and preferred Indian delivery location.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the shopper.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Shopper email address.",
+          "maxLength": 160
+        },
+        "mobile": {
+          "type": "string",
+          "description": "10-digit Indian mobile number (optional until provided).",
+          "maxLength": 15,
+          "pattern": "^[0-9]{0,15}$"
+        },
+        "city": {
+          "type": "string",
+          "description": "Resolved city or area name.",
+          "maxLength": 80
+        },
+        "pincode": {
+          "type": "string",
+          "description": "6-digit Indian delivery pincode.",
+          "maxLength": 6,
+          "pattern": "^([0-9]{6})?$"
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude coordinate for QuickCommerceAPI lookup."
+        },
+        "lon": {
+          "type": "number",
+          "description": "Longitude coordinate for QuickCommerceAPI lookup."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "mobile",
+        "city",
+        "pincode",
+        "lat",
+        "lon",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private shopper profile and saved Indian delivery location, strictly readable and writable only by the owning authenticated user."
+    }
+  }
+}

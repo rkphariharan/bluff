@@ -1,0 +1,6 @@
+{
+  "name": "BLUFF",
+  "description": "One search. Best deal. Across every app. AI intent completion and transparent multi-platform price comparison for India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

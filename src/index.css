@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bluff-bg: #000000;
+  --bluff-surface: #060905;
+  --bluff-surface-hover: #0d1508;
+  --bluff-neon: #8ce600;
+  --bluff-neon-bright: #a3ff1a;
+  --bluff-neon-dim: rgba(140, 230, 0, 0.25);
+}
+
+html,
+body {
+  background-color: var(--bluff-bg);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
