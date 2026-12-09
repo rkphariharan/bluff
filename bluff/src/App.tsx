@@ -60,12 +60,65 @@ class AppErrorBoundary extends Component<
   }
 }
 
+// Login required modal component
+function LoginRequiredModal({ 
+  isOpen, 
+  onClose, 
+  onOpenProfile 
+}: { 
+  isOpen: boolean; 
+  onClose: () => void; 
+  onOpenProfile: () => void;
+}) {
+  if (!isOpen) return null;
+  
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="w-full max-w-sm rounded-2xl border border-[#00FF00]/35 bg-[#060905] p-6 text-center">
+        <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-[#00FF00]/10 flex items-center justify-center">
+          <svg className="w-8 h-8 text-[#00FF00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+        </div>
+        <h2 className="text-lg font-semibold text-[#00FF00] mb-2">Login Required</h2>
+        <p className="text-sm text-slate-400 mb-6">
+          Please sign up or sign in to use BLUFF and compare prices across platforms.
+        </p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 min-h-[44px] rounded-xl border border-slate-700 text-slate-300 text-sm font-medium hover:bg-white/5 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenProfile();
+            }}
+            className="flex-1 min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors"
+          >
+            Sign In / Sign Up
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [currentUser, setCurrentUser] = useState<BluffUser | null>(null);
-  const [, setAuthToken] = useState<string | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [healthKeeperOpen, setHealthKeeperOpen] = useState(false);
   const [reviewerOpen, setReviewerOpen] = useState(false);
+  const [loginRequiredOpen, setLoginRequiredOpen] = useState(false);
 
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [locationReason, setLocationReason] = useState<'landing' | 'post_login' | 'manual'>('manual');
@@ -74,9 +127,28 @@ export default function App() {
 
   const flow = useBluffFlow({
     onRedirectToChat: (promptText) => {
+      if (!currentUser) {
+        setLoginRequiredOpen(true);
+        return;
+      }
       setIncomingChatPrompt({ id: Date.now(), text: promptText });
     },
   });
+
+  // Load saved session on mount
+  useEffect(() => {
+    const savedToken = localStorage.getItem('bluff_token');
+    const savedUser = localStorage.getItem('bluff_user');
+    if (savedToken && savedUser) {
+      try {
+        setAuthToken(savedToken);
+        setCurrentUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem('bluff_token');
+        localStorage.removeItem('bluff_user');
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const unsubscribe = subscribeToFirebaseAuth(async (firebaseUser) => {
@@ -119,14 +191,59 @@ export default function App() {
     }
   }, [currentUser, flow.location]);
 
+  // Helper to check login before action
+  const requireLogin = (action: () => void) => {
+    if (!currentUser) {
+      setLoginRequiredOpen(true);
+      return;
+    }
+    action();
+  };
+
+  // Wrapped handlers that require login
+  const handleOpenHealthKeeper = () => requireLogin(() => setHealthKeeperOpen(true));
+  const handleOpenReviewer = () => requireLogin(() => setReviewerOpen(true));
+  
+  const handleBluffSubmit = (fromSelection: boolean, query?: string, vertical?: 'ecom' | 'qcom') => {
+    if (!currentUser) {
+      setLoginRequiredOpen(true);
+      return;
+    }
+    flow.handleBluffSubmit(fromSelection, query, vertical);
+  };
+
+  const handleSelectCategory = (cat: typeof flow.selectedCategory) => {
+    if (!currentUser) {
+      setLoginRequiredOpen(true);
+      return;
+    }
+    flow.selectCategory(cat);
+  };
+
+  const handleSelectBrandOrItem = (brand: string) => {
+    if (!currentUser) {
+      setLoginRequiredOpen(true);
+      return;
+    }
+    flow.selectBrandOrItem(brand);
+  };
+
+  const handleSelectVertical = (v: 'ecom' | 'qcom') => {
+    if (!currentUser) {
+      setLoginRequiredOpen(true);
+      return;
+    }
+    flow.selectVertical(v);
+  };
+
   return (
     <AppErrorBoundary>
       <div className="min-h-screen bg-black text-slate-100 flex flex-col">
         <TopHeader
           userName={currentUser?.name ?? null}
           onOpenProfile={() => setProfileOpen(true)}
-          onOpenHealthKeeper={() => setHealthKeeperOpen(true)}
-          onOpenReviewer={() => setReviewerOpen(true)}
+          onOpenHealthKeeper={handleOpenHealthKeeper}
+          onOpenReviewer={handleOpenReviewer}
           onGoHome={() => {
             flow.resetToHome();
             setProfileOpen(false);
@@ -151,7 +268,7 @@ export default function App() {
               setLocationModalOpen(true);
             }}
             activeVertical={flow.activeVertical}
-            onSelectVertical={flow.selectVertical}
+            onSelectVertical={handleSelectVertical}
             selectedCategoryLabel={flow.selectedCategory?.label}
             selectedBrand={flow.selectedBrand}
             selectedProductTypeLabel={flow.selectedProductType?.label}
@@ -160,7 +277,7 @@ export default function App() {
             filledSlots={flow.filledSlots}
             onRemoveToken={flow.removeToken}
             onClearSelection={flow.resetDrilldown}
-            onSubmit={(query, vertical) => flow.handleBluffSubmit(false, query, vertical)}
+            onSubmit={handleBluffSubmit}
             isBusy={flow.isAnalyzing || flow.isComparing}
           />
 
@@ -185,17 +302,17 @@ export default function App() {
             intentResult={flow.intentResult}
             isCollapsed={flow.isDrilldownCollapsed}
             onExpand={flow.expandDrilldown}
-            onSelectCategory={flow.selectCategory}
-            onSelectBrandOrItem={flow.selectBrandOrItem}
-            onSelectProductType={flow.selectProductType}
-            onSelectModel={flow.selectModel}
-            onSelectVariant={flow.selectVariant}
-            onSelectSlotOption={flow.selectIntentSlotOption}
-            onSkipSlot={flow.skipIntentSlot}
+            onSelectCategory={handleSelectCategory}
+            onSelectBrandOrItem={handleSelectBrandOrItem}
+            onSelectProductType={(pt) => requireLogin(() => flow.selectProductType(pt))}
+            onSelectModel={(m) => requireLogin(() => flow.selectModel(m))}
+            onSelectVariant={(v) => requireLogin(() => flow.selectVariant(v))}
+            onSelectSlotOption={(slot, val) => requireLogin(() => flow.selectIntentSlotOption(slot, val))}
+            onSkipSlot={(slot) => requireLogin(() => flow.skipIntentSlot(slot))}
             onBack={flow.goBack}
             onReset={flow.resetDrilldown}
             onFocusSearchStrip={flow.focusSearchStrip}
-            onTriggerSearchWithSelection={() => flow.handleBluffSubmit(true)}
+            onTriggerSearchWithSelection={() => handleBluffSubmit(true)}
           />
 
           <ComparisonTable
@@ -213,6 +330,8 @@ export default function App() {
           resetSignal={homeResetSignal}
           incomingPrompt={incomingChatPrompt}
           onCompareSuggestedProduct={flow.compareSuggestedProduct}
+          requireLogin={!currentUser}
+          onLoginRequired={() => setLoginRequiredOpen(true)}
         />
 
         <LocationPromptModal
@@ -234,12 +353,19 @@ export default function App() {
           onAuthSuccess={(user, token) => {
             setCurrentUser(user);
             setAuthToken(token ?? null);
+            // Save to localStorage for persistence
+            if (token) {
+              localStorage.setItem('bluff_token', token);
+              localStorage.setItem('bluff_user', JSON.stringify(user));
+            }
             setLocationReason('post_login');
             setLocationModalOpen(true);
           }}
           onSignOut={async () => {
             setCurrentUser(null);
             setAuthToken(null);
+            localStorage.removeItem('bluff_token');
+            localStorage.removeItem('bluff_user');
           }}
           onRequestLocation={() => {
             setLocationReason('manual');
@@ -256,6 +382,12 @@ export default function App() {
         <ReviewerModal
           isOpen={reviewerOpen}
           onClose={() => setReviewerOpen(false)}
+        />
+
+        <LoginRequiredModal
+          isOpen={loginRequiredOpen}
+          onClose={() => setLoginRequiredOpen(false)}
+          onOpenProfile={() => setProfileOpen(true)}
         />
       </div>
     </AppErrorBoundary>

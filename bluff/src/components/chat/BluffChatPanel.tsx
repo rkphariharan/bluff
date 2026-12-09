@@ -33,6 +33,8 @@ interface BluffChatPanelProps {
     queriesList?: string[]
   ) => Promise<void> | void;
   onLoadQueueItems?: (items: QueueProductIntent[]) => Promise<void> | void;
+  requireLogin?: boolean;
+  onLoginRequired?: () => void;
 }
 
 function readStoredHistory(): ChatHistorySession[] {
@@ -65,6 +67,8 @@ export function BluffChatPanel({
   incomingPrompt = null,
   onCompareSuggestedProduct,
   onLoadQueueItems,
+  requireLogin = false,
+  onLoginRequired,
 }: BluffChatPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'history'>('chat');
@@ -292,7 +296,13 @@ export function BluffChatPanel({
     return (
       <button
         type="button"
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          if (requireLogin && onLoginRequired) {
+            onLoginRequired();
+            return;
+          }
+          setIsOpen(true);
+        }}
         aria-label="Open BLUFF product chat"
         className="fixed bottom-5 right-5 z-40 h-12 px-4 rounded-full bg-[#00FF00] text-black font-semibold text-xs sm:text-sm shadow-lg shadow-black/60 hover:bg-[#a3ff1a] transition-colors inline-flex items-center gap-2"
       >

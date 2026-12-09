@@ -93,7 +93,6 @@ export async function signupDirectUser(input: {
   // Check for duplicate mobile
   const existingUser = await getUserByMobile(cleanMobile);
   if (existingUser) {
-    otpStore.delete(cleanMobile);
     throw new Error('An account already exists with this mobile number. Please Sign In instead.');
   }
 
