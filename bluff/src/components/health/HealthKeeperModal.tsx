@@ -40,6 +40,15 @@ const ACTIVITY_TYPES = [
   { id: 'other', label: 'Other' },
 ];
 
+const SCREEN_DEVICES = [
+  { id: 'mobile', label: 'Mobile' },
+  { id: 'laptop', label: 'Laptop' },
+  { id: 'tv', label: 'TV' },
+  { id: 'tablet', label: 'Tablet' },
+  { id: 'desktop', label: 'Desktop' },
+  { id: 'gaming', label: 'Gaming Console' },
+];
+
 const WATER_OPTIONS = [
   { value: '250', label: '250ml' },
   { value: '500', label: '500ml' },
