@@ -337,13 +337,11 @@ export default function App() {
           onAuthSuccess={(user, token) => {
             setCurrentUser(user);
             setAuthToken(token ?? null);
-            // Save to localStorage for persistence
             if (token) {
               localStorage.setItem('bluff_token', token);
               localStorage.setItem('bluff_user', JSON.stringify(user));
             }
-            flow.detectGpsLocation().then(() => {
-            });
+            flow.detectGpsLocation();
           }}
           onSignOut={async () => {
             setCurrentUser(null);
@@ -351,6 +349,7 @@ export default function App() {
             localStorage.removeItem('bluff_token');
             localStorage.removeItem('bluff_user');
           }}
+          onRequestLocation={() => {}}
           onClose={() => setProfileOpen(false)}
         />
 
