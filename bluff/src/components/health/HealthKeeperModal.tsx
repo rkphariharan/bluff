@@ -155,6 +155,16 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
     localStorage.setItem('bluff_health_entries', JSON.stringify(entries));
   }, [entries]);
 
+  useEffect(() => {
+    // Update entry time when format changes
+    const now = new Date();
+    if (use24Hour) {
+      setEntryTime(now.toTimeString().slice(0, 5));
+    } else {
+      setEntryTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' }));
+    }
+  }, [use24Hour]);
+
   const dailyScore = calculateScore(entries);
   const today = new Date().toLocaleDateString('en-IN', { 
     weekday: 'short', 
@@ -163,12 +173,30 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
   });
 
   const addEntry = () => {
+    // Create timestamp with current date and time
+    const now = new Date();
+    
+    // Format time for display based on selected format
+    let displayTime = '';
+    if (newEntryType === 'water' || newEntryType === 'food' || newEntryType === 'commute') {
+      if (use24Hour) {
+        displayTime = entryTime;
+      } else {
+        // Convert 24h time to 12h with AM/PM if needed
+        const [hours, minutes] = entryTime.split(':');
+        const hourNum = parseInt(hours, 10);
+        const ampm = hourNum >= 12 ? 'PM' : 'AM';
+        const hour12 = hourNum % 12 || 12;
+        displayTime = `${hour12.toString().padStart(2, '0')}:${minutes} ${ampm}`;
+      }
+    }
+    
     const newEntry: HealthEntry = {
       id: `entry-${Date.now()}`,
       type: newEntryType,
       value: '',
-      time: entryTime,
-      timestamp: new Date(),
+      time: displayTime,
+      timestamp: now,
     };
 
     switch (newEntryType) {
@@ -228,7 +256,14 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
     setActivityDescription('');
     setSleepFromTime('22:00');
     setSleepToTime('06:00');
-    setEntryTime(new Date().toTimeString().slice(0, 5));
+    
+    // Reset entry time based on current format
+    const now = new Date();
+    if (use24Hour) {
+      setEntryTime(now.toTimeString().slice(0, 5));
+    } else {
+      setEntryTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' }));
+    }
   };
 
   const removeEntry = (id: string) => {
@@ -279,14 +314,23 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
               <p className="text-xs text-slate-400">Track your daily habits</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close health tracker"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/5 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setUse24Hour(!use24Hour)}
+              className="px-3 py-1.5 rounded-lg border border-[#00FF00]/30 bg-black text-xs text-slate-300 hover:text-[#00FF00] hover:border-[#00FF00] transition-colors"
+            >
+              {use24Hour ? '24h' : '12h'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close health tracker"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/5 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Daily Score Display - Only show when entries exist */}
@@ -365,25 +409,34 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
 
                 {/* Entry Type Specific Form */}
                 <div className="space-y-3">
-                  {/* Time Input */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs text-slate-300">Time</label>
-                      <button
-                        type="button"
-                        onClick={() => setUse24Hour(!use24Hour)}
-                        className="text-xs text-slate-400 hover:text-slate-200"
-                      >
-                        {use24Hour ? 'Switch to 12h' : 'Switch to 24h'}
-                      </button>
+                  {/* Time Input - Only show for water, food, commute */}
+                  {(newEntryType === 'water' || newEntryType === 'food' || newEntryType === 'commute') && (
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">Time</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="time"
+                          value={entryTime}
+                          onChange={(e) => setEntryTime(e.target.value)}
+                          className="flex-1 min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date();
+                            if (use24Hour) {
+                              setEntryTime(now.toTimeString().slice(0, 5));
+                            } else {
+                              setEntryTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' }));
+                            }
+                          }}
+                          className="px-3 min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black text-xs text-slate-300 hover:text-[#00FF00] hover:border-[#00FF00] transition-colors"
+                        >
+                          Now
+                        </button>
+                      </div>
                     </div>
-                    <input
-                      type="time"
-                      value={entryTime}
-                      onChange={(e) => setEntryTime(e.target.value)}
-                      className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                    />
-                  </div>
+                  )}
 
                   {/* Water Form */}
                   {newEntryType === 'water' && (
@@ -628,7 +681,15 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                       </div>
                       <div>
                         <p className="text-sm text-slate-200">{getEntryLabel(entry.type)}</p>
-                        <p className="text-xs text-slate-400">{entry.time} • {entry.value}</p>
+                        <p className="text-xs text-slate-400">
+                          {entry.timestamp.toLocaleDateString('en-IN', { 
+                            day: 'numeric', 
+                            month: 'short', 
+                            hour: '2-digit', 
+                            minute: '2-digit',
+                            hour12: !use24Hour
+                          })} • {entry.value}
+                        </p>
                         {entry.details && (
                           <p className="text-xs text-slate-500 mt-1">
                             {entry.details.type === 'outside' && `Restaurant: ${RESTAURANT_TIERS.find(t => t.id === entry.details?.restaurantTier)?.label}`}
