@@ -2,16 +2,13 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": null,
+  "functions": {
+    "api/index.ts": {
+      "runtime": "@vercel/node"
+    }
+  },
   "rewrites": [
-    { "source": "/api/auth/signup", "destination": "/api/auth/signup" },
-    { "source": "/api/auth/login", "destination": "/api/auth/login" },
-    { "source": "/api/auth/me", "destination": "/api/auth/me" },
-    { "source": "/api/location/reverse", "destination": "/api/location/reverse" },
-    { "source": "/api/chat", "destination": "/api/chat/index" },
-    { "source": "/api/intent/analyze", "destination": "/api/intent/analyze" },
-    { "source": "/api/search/compare", "destination": "/api/search/compare" },
-    { "source": "/api/search/multimodal", "destination": "/api/search/multimodal" },
-    { "source": "/api/health-keeper/evaluate", "destination": "/api/health-keeper/evaluate" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
