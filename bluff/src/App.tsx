@@ -342,10 +342,7 @@ export default function App() {
               localStorage.setItem('bluff_token', token);
               localStorage.setItem('bluff_user', JSON.stringify(user));
             }
-            flow.detectGpsLocation().then(success => {
-              if (success) {
-                flow.setSearchNotice('Location updated from GPS');
-              }
+            flow.detectGpsLocation().then(() => {
             });
           }}
           onSignOut={async () => {

@@ -128,10 +128,8 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
   const [activityDescription, setActivityDescription] = useState('');
   const [sleepFromTime, setSleepFromTime] = useState('22:00');
   const [sleepToTime, setSleepToTime] = useState('06:00');
-  const [entryTime, setEntryTime] = useState(() => {
-    const now = new Date();
-    return now.toTimeString().slice(0, 5);
-  });
+  const [entryTime, setEntryTime] = useState(() => new Date().toTimeString().slice(0, 5));
+  const [entryAmPm, setEntryAmPm] = useState<'AM' | 'PM'>(() => new Date().getHours() >= 12 ? 'PM' : 'AM');
   const [use24Hour, setUse24Hour] = useState(false);
 
   useEffect(() => {
@@ -156,12 +154,16 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
   }, [entries]);
 
   useEffect(() => {
-    // Update entry time when format changes
     const now = new Date();
+    const h = now.getHours();
+    const m = now.getMinutes().toString().padStart(2, '0');
     if (use24Hour) {
-      setEntryTime(now.toTimeString().slice(0, 5));
+      setEntryTime(`${h.toString().padStart(2, '0')}:${m}`);
     } else {
-      setEntryTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' }));
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      const h12 = (h % 12 || 12).toString().padStart(2, '0');
+      setEntryTime(`${h12}:${m}`);
+      setEntryAmPm(ampm);
     }
   }, [use24Hour]);
 
@@ -182,12 +184,7 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
       if (use24Hour) {
         displayTime = entryTime;
       } else {
-        // Convert 24h time to 12h with AM/PM if needed
-        const [hours, minutes] = entryTime.split(':');
-        const hourNum = parseInt(hours, 10);
-        const ampm = hourNum >= 12 ? 'PM' : 'AM';
-        const hour12 = hourNum % 12 || 12;
-        displayTime = `${hour12.toString().padStart(2, '0')}:${minutes} ${ampm}`;
+        displayTime = `${entryTime} ${entryAmPm}`;
       }
     }
     
@@ -257,12 +254,14 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
     setSleepFromTime('22:00');
     setSleepToTime('06:00');
     
-    // Reset entry time based on current format
     const now = new Date();
+    const h = now.getHours();
+    const m = now.getMinutes().toString().padStart(2, '0');
     if (use24Hour) {
-      setEntryTime(now.toTimeString().slice(0, 5));
+      setEntryTime(`${h.toString().padStart(2, '0')}:${m}`);
     } else {
-      setEntryTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' }));
+      setEntryAmPm(h >= 12 ? 'PM' : 'AM');
+      setEntryTime(`${(h % 12 || 12).toString().padStart(2, '0')}:${m}`);
     }
   };
 
@@ -420,20 +419,24 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                           onChange={(e) => setEntryTime(e.target.value)}
                           className="flex-1 min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
                         />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const now = new Date();
-                            if (use24Hour) {
-                              setEntryTime(now.toTimeString().slice(0, 5));
-                            } else {
-                              setEntryTime(now.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit' }));
-                            }
-                          }}
-                          className="px-3 min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black text-xs text-slate-300 hover:text-[#00FF00] hover:border-[#00FF00] transition-colors"
-                        >
-                          Now
-                        </button>
+                        {!use24Hour && (
+                          <div className="flex rounded-lg border border-[#00FF00]/30 overflow-hidden">
+                            {(['AM', 'PM'] as const).map(period => (
+                              <button
+                                key={period}
+                                type="button"
+                                onClick={() => setEntryAmPm(period)}
+                                className={`px-3 text-xs font-medium transition-colors ${
+                                  entryAmPm === period
+                                    ? 'bg-[#00FF00] text-black'
+                                    : 'bg-black text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                {period}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
