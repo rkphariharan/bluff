@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Analytics } from '@vercel/analytics/react';
 import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from 'react';
 import { ProfileModal } from './components/auth/ProfileModal';
 import { BluffChatPanel } from './components/chat/BluffChatPanel';
@@ -238,6 +239,7 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
+      <Analytics />
       <div className="min-h-screen bg-black text-slate-100 flex flex-col">
         <TopHeader
           userName={currentUser?.name ?? null}
