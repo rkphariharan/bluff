@@ -10,9 +10,8 @@ import { BluffChatPanel } from './components/chat/BluffChatPanel';
 import { CategoryDrilldownPanel } from './components/drilldown/CategoryDrilldownPanel';
 import { HealthKeeperModal } from './components/health/HealthKeeperModal';
 import { TopHeader } from './components/layout/TopHeader';
-import { LocationPromptModal } from './components/location/LocationPromptModal';
 import { ComparisonTable } from './components/results/ComparisonTable';
-import { ReviewerModal } from './components/reviewer/ReviewerModal';
+import { BluffScoreModal } from './components/reviewer/BluffScoreModal';
 import { SearchHeroCard } from './components/search/SearchHeroCard';
 import { useBluffFlow } from './hooks/useBluffFlow';
 import {
@@ -121,8 +120,6 @@ export default function App() {
   const [reviewerOpen, setReviewerOpen] = useState(false);
   const [loginRequiredOpen, setLoginRequiredOpen] = useState(false);
 
-  const [locationModalOpen, setLocationModalOpen] = useState(false);
-  const [locationReason, setLocationReason] = useState<'landing' | 'post_login' | 'manual'>('manual');
   const [homeResetSignal, setHomeResetSignal] = useState(0);
   const [incomingChatPrompt, setIncomingChatPrompt] = useState<{ id: number; text: string } | null>(null);
 
@@ -251,7 +248,6 @@ export default function App() {
             setProfileOpen(false);
             setHealthKeeperOpen(false);
             setReviewerOpen(false);
-            setLocationModalOpen(false);
             setHomeResetSignal((n) => n + 1);
           }}
         />
@@ -346,10 +342,9 @@ export default function App() {
               localStorage.setItem('bluff_token', token);
               localStorage.setItem('bluff_user', JSON.stringify(user));
             }
-            // After login, ask for GPS location
             flow.detectGpsLocation().then(success => {
               if (success) {
-                setSearchNotice('Location updated from GPS');
+                flow.setSearchNotice('Location updated from GPS');
               }
             });
           }}
