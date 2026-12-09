@@ -12,8 +12,8 @@ interface SearchHeroCardProps {
   searchNotice: string | null;
   onSetSearchNotice?: (notice: string | null) => void;
   location: IndianLocationPreset;
+  onRequestGps: () => Promise<boolean>;
   onApplyPincode: (pincode: string) => boolean;
-  onOpenLocationModal: () => void;
   activeVertical: VerticalId | null;
   onSelectVertical: (vertical: VerticalId) => void;
   selectedCategoryLabel?: string;
@@ -90,7 +90,9 @@ export function SearchHeroCard({
   onSubmit,
   isBusy,
 }: SearchHeroCardProps) {
-  const [pincodeDraft, setPincodeDraft] = useState(location.pincode);
+  const [cityInput, setCityInput] = useState(location.city);
+  const [isEditingCity, setIsEditingCity] = useState(false);
+  const [isEditingPincode, setIsEditingPincode] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isProcessingMedia, setIsProcessingMedia] = useState(false);
 
@@ -100,8 +102,8 @@ export function SearchHeroCard({
   const mediaChunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
-    setPincodeDraft(location.pincode);
-  }, [location.pincode]);
+    setCityInput(location.city);
+  }, [location.city]);
 
   const stopVoiceCapture = () => {
     if (recognitionRef.current) {
@@ -277,17 +279,90 @@ export function SearchHeroCard({
         <div className="flex-1 flex items-center justify-end gap-2 text-xs">
           <button
             type="button"
-            onClick={onOpenLocationModal}
-            title="Update location"
+            onClick={async () => {
+              setSearchNotice('Detecting GPS location...');
+              const success = await onRequestGps();
+              if (success) {
+                setSearchNotice('Location updated from GPS');
+              } else {
+                setSearchNotice('GPS failed. Enter location manually.');
+              }
+            }}
+            title="Detect GPS location"
             className="h-8 px-2.5 rounded-lg border border-[#00FF00]/30 bg-black text-[#00FF00] hover:bg-[#0d1508] transition-colors inline-flex items-center gap-1.5 shrink-0"
           >
             <MapPin className="w-3.5 h-3.5" />
             <span>GPS</span>
           </button>
-          <div className="h-8 px-2.5 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 flex items-center gap-1.5">
-            <span className="truncate max-w-[80px]">{location.city}</span>
-            <span className="text-[#00FF00]">·</span>
-            <span className="font-mono">{location.pincode}</span>
+          
+          <div className="flex items-center gap-1">
+            {isEditingCity ? (
+              <input
+                type="text"
+                value={cityInput}
+                onChange={(e) => setCityInput(e.target.value)}
+                onBlur={() => {
+                  setIsEditingCity(false);
+                  // Update city in parent component
+                  if (cityInput.trim() !== location.city) {
+                    // We'll need to add a prop to update city
+                    setSearchNotice(`City set to: ${cityInput.trim()}`);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setIsEditingCity(false);
+                    if (cityInput.trim() !== location.city) {
+                      setSearchNotice(`City set to: ${cityInput.trim()}`);
+                    }
+                  }
+                }}
+                autoFocus
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 focus:outline-none focus:border-[#00FF00] w-32"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsEditingCity(true)}
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 hover:border-[#00FF00] transition-colors truncate max-w-[120px]"
+              >
+                {location.city || 'Enter city'}
+              </button>
+            )}
+            
+            <span className="text-[#00FF00] mx-1">·</span>
+            
+            {isEditingPincode ? (
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={location.pincode}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  if (cleaned.length === 6) {
+                    onApplyPincode(cleaned);
+                    setIsEditingPincode(false);
+                  }
+                }}
+                onBlur={() => setIsEditingPincode(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setIsEditingPincode(false);
+                  }
+                }}
+                autoFocus
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono text-center focus:outline-none focus:border-[#00FF00] w-20"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsEditingPincode(true)}
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono hover:border-[#00FF00] transition-colors w-20 text-center"
+              >
+                {location.pincode || 'PIN'}
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -5,9 +5,9 @@ import {
   getProductTypesForBrand,
 } from '../data/catalogTree';
 import {
-  INDIAN_LOCATIONS,
-  type IndianLocationPreset,
-  resolveLocationByPincode,
+  EMPTY_LOCATION,
+  getLocationFromCoords,
+  getLocationFromPincode,
 } from '../data/indianLocations';
 import {
   analyzeIntentApi,
@@ -36,7 +36,7 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
   const [searchText, setSearchText] = useState('');
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
   const [activeVertical, setActiveVertical] = useState<VerticalId | null>(null);
-  const [location, setLocation] = useState<IndianLocationPreset>(INDIAN_LOCATIONS[0]);
+  const [location, setLocation] = useState<IndianLocationPreset>(EMPTY_LOCATION);
   const [isDetectingGps, setIsDetectingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
 
@@ -385,29 +385,38 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     setIsDrilldownCollapsed(false);
   }, []);
 
-  const selectLocationPreset = useCallback((presetId: string) => {
-    const found = INDIAN_LOCATIONS.find((loc) => loc.id === presetId);
-    if (found) {
-      setLocation(found);
-      setGpsError(null);
-      setComparison(null);
-    }
+  // Remove selectLocationPreset since we don't have predefined cities anymore
+  const selectLocationPreset = useCallback(() => {
+    // No-op - we don't have predefined cities
   }, []);
 
-  const setCustomPincode = useCallback((rawPincode: string) => {
+  const setCustomPincode = useCallback(async (rawPincode: string) => {
     const digits = rawPincode.replace(/\D/g, '').slice(0, 6);
     if (digits.length === 6) {
-      setLocation(resolveLocationByPincode(digits));
-      setGpsError(null);
-      setComparison(null);
-      return true;
+      try {
+        const newLocation = await getLocationFromPincode(digits);
+        setLocation(newLocation);
+        setGpsError(null);
+        setComparison(null);
+        return true;
+      } catch (error) {
+        // If API fails, still set the pincode
+        setLocation({
+          id: 'custom',
+          city: '',
+          pincode: digits,
+          lat: 0,
+          lon: 0,
+        });
+        return true;
+      }
     }
     return false;
   }, []);
 
   const detectGpsLocation = useCallback(async (): Promise<boolean> => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGpsError('Device GPS is not supported in this browser. Pick a city or enter your pincode below.');
+      setGpsError('Device GPS is not supported in this browser.');
       return false;
     }
 
@@ -420,24 +429,20 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
           const lat = pos.coords.latitude;
           const lon = pos.coords.longitude;
           try {
-            const resolved = await reverseGeocodeApi(lat, lon);
-            setLocation({
-              id: 'custom',
-              city: resolved.city,
-              pincode: resolved.pincode,
-              lat: resolved.lat,
-              lon: resolved.lon,
-            });
+            const resolved = await getLocationFromCoords(lat, lon);
+            setLocation(resolved);
             setComparison(null);
             setIsDetectingGps(false);
             resolve(true);
-          } catch {
-            setLocation((prev) => ({
-              ...prev,
-              id: 'custom',
+          } catch (error) {
+            // Still set coordinates even if city/pincode fetch fails
+            setLocation({
+              id: 'gps',
+              city: '',
+              pincode: '',
               lat,
               lon,
-            }));
+            });
             setIsDetectingGps(false);
             resolve(true);
           }
@@ -445,15 +450,15 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
         (err) => {
           setIsDetectingGps(false);
           if (err.code === err.PERMISSION_DENIED) {
-            setGpsError(
-              'Location blocked by browser or preview frame. Turn on phone Location, tap "Open in new tab" in AI Studio preview, and allow Location in Chrome site permissions (or pick a city/PIN below).'
-            );
+            setGpsError('Location permission denied. Please enable GPS in your device settings.');
+          } else if (err.code === err.TIMEOUT) {
+            setGpsError('GPS signal timeout. Please try again.');
           } else {
-            setGpsError('Could not lock GPS signal right now. Pick your city or enter a 6-digit pincode below.');
+            setGpsError('Could not get GPS location. Please try again.');
           }
           resolve(false);
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
       );
     });
   }, []);

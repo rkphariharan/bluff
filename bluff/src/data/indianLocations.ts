@@ -6,34 +6,100 @@ export interface IndianLocationPreset {
   lon: number;
 }
 
-export const INDIAN_LOCATIONS: IndianLocationPreset[] = [
-  { id: 'blr', city: 'Bengaluru', pincode: '560001', lat: 12.9716, lon: 77.5946 },
-  { id: 'chn', city: 'Chennai', pincode: '600001', lat: 13.0827, lon: 80.2707 },
-  { id: 'mum', city: 'Mumbai', pincode: '400001', lat: 18.9388, lon: 72.8354 },
-  { id: 'del', city: 'Delhi NCR', pincode: '110001', lat: 28.6139, lon: 77.209 },
-  { id: 'hyd', city: 'Hyderabad', pincode: '500001', lat: 17.385, lon: 78.4867 },
-  { id: 'pun', city: 'Pune', pincode: '411001', lat: 18.5204, lon: 73.8567 },
-];
+// Empty default location
+export const EMPTY_LOCATION: IndianLocationPreset = {
+  id: 'empty',
+  city: '',
+  pincode: '',
+  lat: 0,
+  lon: 0,
+};
 
-export function resolveLocationByPincode(pincode: string): IndianLocationPreset {
-  const clean = pincode.trim();
-  const exact = INDIAN_LOCATIONS.find((loc) => loc.pincode === clean);
-  if (exact) return exact;
-
-  // Approximate Indian postal circle coordinates by first digit
-  const prefix = clean[0];
-  switch (prefix) {
-    case '1':
-      return { id: 'custom', city: `PIN ${clean}`, pincode: clean, lat: 28.6139, lon: 77.209 };
-    case '4':
-      return { id: 'custom', city: `PIN ${clean}`, pincode: clean, lat: 19.076, lon: 72.8777 };
-    case '5':
-      return { id: 'custom', city: `PIN ${clean}`, pincode: clean, lat: 12.9716, lon: 77.5946 };
-    case '6':
-      return { id: 'custom', city: `PIN ${clean}`, pincode: clean, lat: 13.0827, lon: 80.2707 };
-    case '7':
-      return { id: 'custom', city: `PIN ${clean}`, pincode: clean, lat: 22.5726, lon: 88.3639 };
-    default:
-      return { id: 'custom', city: `PIN ${clean}`, pincode: clean, lat: 12.9716, lon: 77.5946 };
+// Function to get location from GPS coordinates
+export async function getLocationFromCoords(lat: number, lon: number): Promise<IndianLocationPreset> {
+  try {
+    // Use OpenStreetMap Nominatim API (free, no API key needed)
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`
+    );
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch location data');
+    }
+    
+    const data = await response.json();
+    
+    // Extract city and pincode from response
+    const address = data.address;
+    const city = address.city || address.town || address.village || address.county || 'Unknown';
+    const pincode = address.postcode || '';
+    
+    return {
+      id: 'gps',
+      city,
+      pincode,
+      lat,
+      lon,
+    };
+  } catch (error) {
+    console.error('GPS location fetch error:', error);
+    // Fallback: return coordinates with empty city/pincode
+    return {
+      id: 'gps',
+      city: '',
+      pincode: '',
+      lat,
+      lon,
+    };
   }
+}
+
+// Function to get location from pincode
+export async function getLocationFromPincode(pincode: string): Promise<IndianLocationPreset> {
+  const cleanPincode = pincode.replace(/\D/g, '').slice(0, 6);
+  
+  if (cleanPincode.length !== 6) {
+    return {
+      id: 'custom',
+      city: '',
+      pincode: cleanPincode,
+      lat: 0,
+      lon: 0,
+    };
+  }
+  
+  try {
+    // Use OpenStreetMap Nominatim API to search by pincode
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&postalcode=${cleanPincode}&country=India&limit=1`
+    );
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch pincode data');
+    }
+    
+    const data = await response.json();
+    
+    if (data.length > 0) {
+      const result = data[0];
+      return {
+        id: 'pincode',
+        city: result.display_name.split(',')[0] || '',
+        pincode: cleanPincode,
+        lat: parseFloat(result.lat),
+        lon: parseFloat(result.lon),
+      };
+    }
+  } catch (error) {
+    console.error('Pincode location fetch error:', error);
+  }
+  
+  // Fallback: return pincode only
+  return {
+    id: 'custom',
+    city: '',
+    pincode: cleanPincode,
+    lat: 0,
+    lon: 0,
+  };
 }

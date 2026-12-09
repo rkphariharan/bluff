@@ -263,11 +263,8 @@ export default function App() {
             onSearchTextChange={flow.setSearchText}
             searchNotice={flow.searchNotice}
             location={flow.location}
+            onRequestGps={flow.detectGpsLocation}
             onApplyPincode={flow.setCustomPincode}
-            onOpenLocationModal={() => {
-              setLocationReason('manual');
-              setLocationModalOpen(true);
-            }}
             activeVertical={flow.activeVertical}
             onSelectVertical={handleSelectVertical}
             selectedCategoryLabel={flow.selectedCategory?.label}
@@ -335,16 +332,7 @@ export default function App() {
           onLoginRequired={() => setLoginRequiredOpen(true)}
         />
 
-        <LocationPromptModal
-          isOpen={locationModalOpen}
-          currentLocation={flow.location}
-          isDetectingGps={flow.isDetectingGps}
-          gpsError={flow.gpsError}
-          reason={locationReason}
-          onRequestGps={flow.detectGpsLocation}
-          onApplyPincode={flow.setCustomPincode}
-          onClose={() => setLocationModalOpen(false)}
-        />
+        {/* Remove LocationPromptModal since we handle GPS directly */}
 
         <ProfileModal
           isOpen={profileOpen}
@@ -358,18 +346,18 @@ export default function App() {
               localStorage.setItem('bluff_token', token);
               localStorage.setItem('bluff_user', JSON.stringify(user));
             }
-            setLocationReason('post_login');
-            setLocationModalOpen(true);
+            // After login, ask for GPS location
+            flow.detectGpsLocation().then(success => {
+              if (success) {
+                setSearchNotice('Location updated from GPS');
+              }
+            });
           }}
           onSignOut={async () => {
             setCurrentUser(null);
             setAuthToken(null);
             localStorage.removeItem('bluff_token');
             localStorage.removeItem('bluff_user');
-          }}
-          onRequestLocation={() => {
-            setLocationReason('manual');
-            setLocationModalOpen(true);
           }}
           onClose={() => setProfileOpen(false)}
         />
