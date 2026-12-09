@@ -98,8 +98,8 @@ interface HealthKeeperModalProps {
 
 export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
   const [entries, setEntries] = useState<HealthEntry[]>([]);
-  const [activeTab, setActiveTab] = useState<'log' | 'score' | 'trends'>('log');
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [activeTab, setActiveTab] = useState<'log' | 'trends'>('log');
+  const [showAddForm, setShowAddForm] = useState(true);
   const [newEntryType, setNewEntryType] = useState<HealthEntry['type']>('water');
   
   // New entry form state
@@ -295,7 +295,7 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
         )}
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 gap-2 border-b border-white/10 text-xs mb-6">
+        <div className="grid grid-cols-2 gap-2 border-b border-white/10 text-xs mb-6">
           <button
             type="button"
             onClick={() => setActiveTab('log')}
@@ -307,18 +307,6 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
           >
             <Activity className="w-3.5 h-3.5" />
             <span>Log</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('score')}
-            className={`py-2 font-medium inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              activeTab === 'score'
-                ? 'border-[#00FF00] text-[#00FF00]'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Score</span>
           </button>
           <button
             type="button"
@@ -336,31 +324,9 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
 
         {activeTab === 'log' && (
           <>
-            {/* Add Entry Button */}
-            {!showAddForm && (
-              <button
-                type="button"
-                onClick={() => setShowAddForm(true)}
-                className="w-full min-h-[48px] mb-6 rounded-xl border border-dashed border-[#00FF00]/40 text-[#00FF00] hover:bg-[#00FF00]/10 transition-colors flex items-center justify-center gap-2"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Health Entry</span>
-              </button>
-            )}
-
             {/* Add Entry Form */}
-            {showAddForm && (
-              <div className="mb-6 rounded-xl border border-[#00FF00]/30 bg-black p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-medium text-slate-200">Add New Entry</h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddForm(false)}
-                    className="p-1 text-slate-400 hover:text-slate-200"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+            <div className="mb-6 rounded-xl border border-[#00FF00]/30 bg-black p-4">
+              <h3 className="text-sm font-medium text-slate-200 mb-4">Add New Entry</h3>
 
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   {(['water', 'food', 'commute', 'sleep', 'screen', 'activity'] as const).map((type) => (
@@ -556,7 +522,6 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                   </button>
                 </div>
               </div>
-            )}
 
             {/* Entries List */}
             <div className="space-y-3">
@@ -600,13 +565,7 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
           </>
         )}
 
-        {activeTab === 'score' && (
-          <div className="text-center py-8">
-            <p className="text-sm text-slate-400">Score breakdown and insights coming soon!</p>
-          </div>
-        )}
-
-        {activeTab === 'trends' && (
+{activeTab === 'trends' && (
           <div className="text-center py-8">
             <p className="text-sm text-slate-400">Weekly trends and analytics coming soon!</p>
           </div>

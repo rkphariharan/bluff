@@ -133,7 +133,7 @@ interface BluffScoreModalProps {
 export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
   const [reviews, setReviews] = useState<Review[]>(SAMPLE_REVIEWS);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'rate' | 'browse'>('browse');
+  const [activeTab, setActiveTab] = useState<'rate' | 'browse' | 'your'>('rate');
   
   // New review form state
   const [productName, setProductName] = useState('');
@@ -150,17 +150,20 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
   });
 
   const handleSubmitReview = () => {
-    if (!productName || !brand || rating === 0 || !reviewText) {
-      alert('Please fill required fields');
+    if (rating === 0 || !reviewText) {
+      alert('Please add a rating and write your review');
       return;
     }
 
+    // Extract product name from review text (simple extraction)
+    const extractedProduct = reviewText.split(' ')[0] || 'Product';
+    
     const newReview: Review = {
       id: `review-${Date.now()}`,
-      productName,
-      category: '', // Empty for now
-      brand,
-      variant,
+      productName: extractedProduct,
+      category: 'General',
+      brand: 'Unknown',
+      variant: 'Standard',
       rating,
       reviewText,
       userName: 'You',
@@ -170,12 +173,9 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
     };
 
     setReviews([newReview, ...reviews]);
-    setActiveTab('browse');
+    setActiveTab('your');
     
     // Reset form
-    setProductName('');
-    setBrand('');
-    setVariant('');
     setRating(0);
     setReviewText('');
   };
@@ -209,7 +209,6 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
             </div>
             <div>
               <h2 className="text-lg font-semibold text-slate-100">BluffScore</h2>
-              <p className="text-xs text-slate-400">Rate products & browse reviews</p>
             </div>
           </div>
           <button
@@ -223,7 +222,19 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-2 gap-2 border-b border-white/10 text-xs mb-6">
+        <div className="grid grid-cols-3 gap-2 border-b border-white/10 text-xs mb-6">
+          <button
+            type="button"
+            onClick={() => setActiveTab('rate')}
+            className={`py-2 font-medium inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === 'rate'
+                ? 'border-[#00FF00] text-[#00FF00]'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Star className="w-3.5 h-3.5" />
+            <span>Rate</span>
+          </button>
           <button
             type="button"
             onClick={() => setActiveTab('browse')}
@@ -238,15 +249,15 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('rate')}
+            onClick={() => setActiveTab('your')}
             className={`py-2 font-medium inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              activeTab === 'rate'
+              activeTab === 'your'
                 ? 'border-[#00FF00] text-[#00FF00]'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Star className="w-3.5 h-3.5" />
-            <span>Rate</span>
+            <MessageSquareText className="w-3.5 h-3.5" />
+            <span>Your Reviews</span>
           </button>
         </div>
 
@@ -333,54 +344,22 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
 
         {activeTab === 'rate' && (
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-slate-200">Rate</h3>
+            <h3 className="text-sm font-medium text-slate-200">Write your review</h3>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Product Name</label>
-                <input
-                  type="text"
-                  value={productName}
-                  onChange={(e) => setProductName(e.target.value)}
-                  className="w-full min-h-[40px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Brand</label>
-                <input
-                  type="text"
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                  className="w-full min-h-[40px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Variant</label>
-                <input
-                  type="text"
-                  value={variant}
-                  onChange={(e) => setVariant(e.target.value)}
-                  className="w-full min-h-[40px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Rating</label>
-                <div className="flex items-center gap-1">
-                  {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map(star => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setRating(star)}
-                      className={`p-1 ${star <= rating ? 'text-yellow-400' : 'text-slate-600'}`}
-                    >
-                      <Star className="w-5 h-5 fill-current" />
-                    </button>
-                  ))}
-                  <span className="text-sm text-slate-400 ml-2">{rating}/5.0</span>
-                </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Rating</label>
+              <div className="flex items-center gap-1 mb-4">
+                {[1, 2, 3, 4, 5].map(star => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setRating(star)}
+                    className={`p-1 ${star <= rating ? 'text-yellow-400' : 'text-slate-600'}`}
+                  >
+                    <Star className="w-6 h-6 fill-current" />
+                  </button>
+                ))}
+                <span className="text-sm text-slate-400 ml-2">{rating}/5</span>
               </div>
             </div>
             
@@ -389,9 +368,12 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
               <textarea
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
-                rows={4}
+                rows={6}
                 className="w-full rounded-lg border border-[#00FF00]/30 bg-black px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] resize-none"
               />
+              <p className="text-xs text-slate-500 mt-1">
+                Include product name and details in your review. We'll help extract them.
+              </p>
             </div>
             
             <div className="flex items-center justify-between pt-4 border-t border-white/10">
