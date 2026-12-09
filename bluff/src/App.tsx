@@ -261,7 +261,6 @@ export default function App() {
             onSearchTextChange={flow.setSearchText}
             searchNotice={flow.searchNotice}
             location={flow.location}
-            onSelectLocationPreset={flow.selectLocationPreset}
             onApplyPincode={flow.setCustomPincode}
             onOpenLocationModal={() => {
               setLocationReason('manual');
@@ -341,7 +340,6 @@ export default function App() {
           gpsError={flow.gpsError}
           reason={locationReason}
           onRequestGps={flow.detectGpsLocation}
-          onSelectCity={flow.selectLocationPreset}
           onApplyPincode={flow.setCustomPincode}
           onClose={() => setLocationModalOpen(false)}
         />

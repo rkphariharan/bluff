@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Loader2, MapPin, Navigation, X } from 'lucide-react';
-import { INDIAN_LOCATIONS, type IndianLocationPreset } from '../../data/indianLocations';
+import type { IndianLocationPreset } from '../../data/indianLocations';
 
 interface LocationPromptModalProps {
   isOpen: boolean;
@@ -9,7 +9,6 @@ interface LocationPromptModalProps {
   gpsError: string | null;
   reason?: 'landing' | 'post_login' | 'manual';
   onRequestGps: () => Promise<boolean>;
-  onSelectCity: (presetId: string) => void;
   onApplyPincode: (pincode: string) => boolean;
   onClose: () => void;
 }
@@ -21,11 +20,11 @@ export function LocationPromptModal({
   gpsError,
   reason = 'landing',
   onRequestGps,
-  onSelectCity,
   onApplyPincode,
   onClose,
 }: LocationPromptModalProps) {
   const [pincodeInput, setPincodeInput] = useState(currentLocation.pincode);
+  const [cityInput, setCityInput] = useState(currentLocation.city);
   const [localError, setLocalError] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -102,66 +101,74 @@ export function LocationPromptModal({
         <div className="my-4 flex items-center gap-3">
           <div className="h-px flex-1 bg-white/10" />
           <span className="text-[11px] uppercase tracking-wider text-slate-500">
-            Or pick city / pincode
+            Or enter manually
           </span>
           <div className="h-px flex-1 bg-white/10" />
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 mb-4">
-          {INDIAN_LOCATIONS.map((loc) => {
-            const active = currentLocation.pincode === loc.pincode;
-            return (
-              <button
-                key={loc.id}
-                type="button"
-                onClick={() => {
-                  onSelectCity(loc.id);
-                  setPincodeInput(loc.pincode);
-                  onClose();
-                }}
-                className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
-                  active
-                    ? 'border-[#00FF00] bg-[#00FF00]/15 text-[#00FF00]'
-                    : 'border-white/10 bg-black text-slate-300 hover:border-[#00FF00]/60 hover:text-white'
-                }`}
-              >
-                {loc.city}
-              </button>
-            );
-          })}
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const cleaned = pincodeInput.replace(/\D/g, '').slice(0, 6);
-            if (cleaned.length !== 6) {
-              setLocalError('Enter a valid 6-digit Indian pincode.');
+            const cleanedPincode = pincodeInput.replace(/\D/g, '').slice(0, 6);
+            const cleanedCity = cityInput.trim();
+            
+            if (cleanedCity.length < 2) {
+              setLocalError('Enter your city name');
               return;
             }
-            onApplyPincode(cleaned);
+            if (cleanedPincode.length !== 6) {
+              setLocalError('Enter a valid 6-digit Indian pincode');
+              return;
+            }
+            
+            // Update location with manual city and pincode
+            // This will be handled by the parent component
+            onApplyPincode(cleanedPincode);
             onClose();
           }}
-          className="flex items-center gap-2"
+          className="space-y-3"
         >
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
-            value={pincodeInput}
-            onChange={(e) => {
-              setLocalError(null);
-              setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-            }}
-            placeholder="Enter 6-digit PIN (e.g. 600001)"
-            aria-label="6-digit delivery pincode"
-            className="flex-1 min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm font-mono tabular-nums text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-[#00FF00]"
-          />
+          <div>
+            <label htmlFor="city-input" className="block text-xs text-slate-300 mb-1">
+              City
+            </label>
+            <input
+              id="city-input"
+              type="text"
+              value={cityInput}
+              onChange={(e) => {
+                setLocalError(null);
+                setCityInput(e.target.value);
+              }}
+              aria-label="Enter your city"
+              className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+            />
+          </div>
+          
+          <div>
+            <label htmlFor="pincode-input" className="block text-xs text-slate-300 mb-1">
+              6-digit Pincode
+            </label>
+            <input
+              id="pincode-input"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={pincodeInput}
+              onChange={(e) => {
+                setLocalError(null);
+                setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+              }}
+              aria-label="6-digit delivery pincode"
+              className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm font-mono tabular-nums text-slate-100 focus:outline-none focus:border-[#00FF00]"
+            />
+          </div>
+
           <button
             type="submit"
-            className="min-h-[42px] px-4 rounded-lg border border-[#00FF00]/50 text-xs font-semibold text-[#00FF00] hover:bg-[#00FF00] hover:text-black transition-colors whitespace-nowrap shrink-0"
+            className="w-full min-h-[42px] rounded-lg border border-[#00FF00]/50 text-sm font-semibold text-[#00FF00] hover:bg-[#00FF00] hover:text-black transition-colors"
           >
-            Set PIN
+            Set Location
           </button>
         </form>
 

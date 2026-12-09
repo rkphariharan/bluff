@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react';
 import { Image as ImageIcon, Loader2, MapPin, Mic, Square, X } from 'lucide-react';
 import { VERTICALS } from '../../data/catalogTree';
-import { INDIAN_LOCATIONS, type IndianLocationPreset } from '../../data/indianLocations';
+import type { IndianLocationPreset } from '../../data/indianLocations';
 import { multimodalSearchApi } from '../../services/api';
 import type { VerticalId } from '../../types/bluff';
 
@@ -12,7 +12,6 @@ interface SearchHeroCardProps {
   searchNotice: string | null;
   onSetSearchNotice?: (notice: string | null) => void;
   location: IndianLocationPreset;
-  onSelectLocationPreset: (presetId: string) => void;
   onApplyPincode: (pincode: string) => boolean;
   onOpenLocationModal: () => void;
   activeVertical: VerticalId | null;
@@ -76,7 +75,6 @@ export function SearchHeroCard({
   searchNotice,
   onSetSearchNotice,
   location,
-  onSelectLocationPreset,
   onApplyPincode,
   onOpenLocationModal,
   activeVertical,
@@ -265,7 +263,7 @@ export function SearchHeroCard({
   return (
     <section
       aria-label="Search and category selector"
-      className="w-full max-w-5xl mx-auto rounded-2xl border border-[#00FF00]/25 bg-[#060905] px-5 py-6 sm:px-8 sm:py-7"
+      className="w-full max-w-5xl mx-auto px-5 py-6 sm:px-8 sm:py-7"
     >
       <div className="flex items-center justify-between gap-3 mb-5">
         <div className="flex-1" />
@@ -280,47 +278,17 @@ export function SearchHeroCard({
           <button
             type="button"
             onClick={onOpenLocationModal}
-            title="Detect GPS location"
+            title="Update location"
             className="h-8 px-2.5 rounded-lg border border-[#00FF00]/30 bg-black text-[#00FF00] hover:bg-[#0d1508] transition-colors inline-flex items-center gap-1.5 shrink-0"
           >
             <MapPin className="w-3.5 h-3.5" />
             <span>GPS</span>
           </button>
-          <select
-            aria-label="Select delivery city"
-            value={location.id}
-            onChange={(e) => {
-              if (e.target.value !== 'custom') {
-                onSelectLocationPreset(e.target.value);
-              }
-            }}
-            className="h-8 rounded-lg border border-[#00FF00]/25 bg-black px-2.5 text-slate-200 focus:outline-none focus:border-[#00FF00]"
-          >
-            {INDIAN_LOCATIONS.map((loc) => (
-              <option key={loc.id} value={loc.id}>
-                {loc.city}
-              </option>
-            ))}
-            {location.id === 'custom' && (
-              <option value="custom">{location.city}</option>
-            )}
-          </select>
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
-            value={pincodeDraft}
-            aria-label="Delivery pincode"
-            placeholder="PIN"
-            onChange={(e) => {
-              const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
-              setPincodeDraft(cleaned);
-              if (cleaned.length === 6) {
-                onApplyPincode(cleaned);
-              }
-            }}
-            className="w-[78px] h-8 rounded-lg border border-[#00FF00]/25 bg-black px-2.5 text-center font-mono tabular-nums text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-[#00FF00]"
-          />
+          <div className="h-8 px-2.5 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 flex items-center gap-1.5">
+            <span className="truncate max-w-[80px]">{location.city}</span>
+            <span className="text-[#00FF00]">·</span>
+            <span className="font-mono">{location.pincode}</span>
+          </div>
         </div>
       </div>
 
@@ -427,9 +395,8 @@ export function SearchHeroCard({
             type="text"
             value={searchText}
             onChange={(e) => onSearchTextChange(e.target.value)}
-            placeholder=""
             aria-label="Search products across Indian platforms"
-            className="w-full bg-transparent text-slate-100 placeholder:text-slate-500 text-sm sm:text-base focus:outline-none"
+            className="w-full bg-transparent text-slate-100 text-sm sm:text-base focus:outline-none"
           />
           <button
             type="button"
