@@ -75,8 +75,8 @@ export function SearchHeroCard({
   searchNotice,
   onSetSearchNotice,
   location,
+  onRequestGps,
   onApplyPincode,
-  onOpenLocationModal,
   activeVertical,
   onSelectVertical,
   selectedCategoryLabel,
@@ -267,32 +267,35 @@ export function SearchHeroCard({
       aria-label="Search and category selector"
       className="w-full max-w-5xl mx-auto px-5 py-6 sm:px-8 sm:py-7"
     >
-      <div className="flex items-center justify-between gap-3 mb-5">
-        <div className="flex-1" />
-        <h1
-          className="text-lg sm:text-xl font-semibold text-slate-100 tracking-tight text-center"
-          style={{ fontFamily: 'var(--font-display)' }}
-        >
-          Don't Juggle, Just <span className="text-[#00FF00]">Bluff</span>
-        </h1>
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-5">
+        <div className="w-full sm:w-auto text-center sm:text-left">
+          <h1
+            className="text-xl sm:text-2xl font-semibold text-slate-100 tracking-tight"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            Don't Juggle, Just <span className="text-[#00FF00]">Bluff</span>
+          </h1>
+        </div>
 
-        <div className="flex-1 flex items-center justify-end gap-2 text-xs">
+        <div className="w-full sm:w-auto flex items-center justify-center sm:justify-end gap-2 text-xs mt-2 sm:mt-0">
           <button
             type="button"
             onClick={async () => {
-              setSearchNotice('Detecting GPS location...');
+              if (onSetSearchNotice) onSetSearchNotice('Detecting GPS location...');
               const success = await onRequestGps();
-              if (success) {
-                setSearchNotice('Location updated from GPS');
-              } else {
-                setSearchNotice('GPS failed. Enter location manually.');
+              if (onSetSearchNotice) {
+                if (success) {
+                  onSetSearchNotice('Location updated from GPS');
+                } else {
+                  onSetSearchNotice('GPS failed. Enter location manually.');
+                }
               }
             }}
             title="Detect GPS location"
             className="h-8 px-2.5 rounded-lg border border-[#00FF00]/30 bg-black text-[#00FF00] hover:bg-[#0d1508] transition-colors inline-flex items-center gap-1.5 shrink-0"
           >
             <MapPin className="w-3.5 h-3.5" />
-            <span>GPS</span>
+            <span className="hidden sm:inline">GPS</span>
           </button>
           
           <div className="flex items-center gap-1">
@@ -303,30 +306,28 @@ export function SearchHeroCard({
                 onChange={(e) => setCityInput(e.target.value)}
                 onBlur={() => {
                   setIsEditingCity(false);
-                  // Update city in parent component
-                  if (cityInput.trim() !== location.city) {
-                    // We'll need to add a prop to update city
-                    setSearchNotice(`City set to: ${cityInput.trim()}`);
+                  if (cityInput.trim() !== location.city && onSetSearchNotice) {
+                    onSetSearchNotice(`City set to: ${cityInput.trim()}`);
                   }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     setIsEditingCity(false);
-                    if (cityInput.trim() !== location.city) {
-                      setSearchNotice(`City set to: ${cityInput.trim()}`);
+                    if (cityInput.trim() !== location.city && onSetSearchNotice) {
+                      onSetSearchNotice(`City set to: ${cityInput.trim()}`);
                     }
                   }
                 }}
                 autoFocus
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 focus:outline-none focus:border-[#00FF00] w-32"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 focus:outline-none focus:border-[#00FF00] w-24 sm:w-32"
               />
             ) : (
               <button
                 type="button"
                 onClick={() => setIsEditingCity(true)}
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 hover:border-[#00FF00] transition-colors truncate max-w-[120px]"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 hover:border-[#00FF00] transition-colors truncate max-w-[100px] sm:max-w-[120px]"
               >
-                {location.city || 'Enter city'}
+                {location.city || 'City'}
               </button>
             )}
             
@@ -352,13 +353,13 @@ export function SearchHeroCard({
                   }
                 }}
                 autoFocus
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono text-center focus:outline-none focus:border-[#00FF00] w-20"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono text-center focus:outline-none focus:border-[#00FF00] w-16 sm:w-20"
               />
             ) : (
               <button
                 type="button"
                 onClick={() => setIsEditingPincode(true)}
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono hover:border-[#00FF00] transition-colors w-20 text-center"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono hover:border-[#00FF00] transition-colors w-16 sm:w-20 text-center"
               >
                 {location.pincode || 'PIN'}
               </button>
