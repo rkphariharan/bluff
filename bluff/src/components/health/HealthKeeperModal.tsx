@@ -118,17 +118,21 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
   const [restaurantTier, setRestaurantTier] = useState('medium');
   const [commuteMode, setCommuteMode] = useState('walk');
   const [commuteDuration, setCommuteDuration] = useState('');
-  const [sleepHours, setSleepHours] = useState('7');
   const [sleepQuality, setSleepQuality] = useState(3);
   const [screenDevice, setScreenDevice] = useState('mobile');
-  const [screenDuration, setScreenDuration] = useState('');
+  const [screenFromTime, setScreenFromTime] = useState('09:00');
+  const [screenToTime, setScreenToTime] = useState('17:00');
   const [activityType, setActivityType] = useState('walk');
-  const [activityDuration, setActivityDuration] = useState('');
-  const [activityNlp, setActivityNlp] = useState('');
+  const [activityFromTime, setActivityFromTime] = useState('09:00');
+  const [activityToTime, setActivityToTime] = useState('10:00');
+  const [activityDescription, setActivityDescription] = useState('');
+  const [sleepFromTime, setSleepFromTime] = useState('22:00');
+  const [sleepToTime, setSleepToTime] = useState('06:00');
   const [entryTime, setEntryTime] = useState(() => {
     const now = new Date();
     return now.toTimeString().slice(0, 5);
   });
+  const [use24Hour, setUse24Hour] = useState(false);
 
   useEffect(() => {
     // Load saved entries from localStorage
@@ -184,19 +188,20 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
         newEntry.details = { mode: commuteMode, duration: commuteDuration };
         break;
       case 'sleep':
-        newEntry.value = sleepHours;
-        newEntry.details = { quality: sleepQuality };
+        newEntry.value = `${sleepFromTime} - ${sleepToTime}`;
+        newEntry.details = { from: sleepFromTime, to: sleepToTime, quality: sleepQuality };
         break;
       case 'screen':
-        newEntry.value = `${screenDuration} min`;
-        newEntry.details = { device: screenDevice, duration: screenDuration };
+        newEntry.value = `${screenFromTime} - ${screenToTime}`;
+        newEntry.details = { device: screenDevice, from: screenFromTime, to: screenToTime };
         break;
       case 'activity':
-        newEntry.value = activityNlp || activityType;
+        newEntry.value = activityType === 'other' ? activityDescription : activityType;
         newEntry.details = { 
           type: activityType, 
-          duration: activityDuration,
-          nlp: activityNlp 
+          from: activityFromTime,
+          to: activityToTime,
+          description: activityType === 'other' ? activityDescription : undefined
         };
         break;
     }
@@ -213,13 +218,16 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
     setRestaurantTier('medium');
     setCommuteMode('walk');
     setCommuteDuration('');
-    setSleepHours('7');
     setSleepQuality(3);
     setScreenDevice('mobile');
-    setScreenDuration('');
+    setScreenFromTime('09:00');
+    setScreenToTime('17:00');
     setActivityType('walk');
-    setActivityDuration('');
-    setActivityNlp('');
+    setActivityFromTime('09:00');
+    setActivityToTime('10:00');
+    setActivityDescription('');
+    setSleepFromTime('22:00');
+    setSleepToTime('06:00');
     setEntryTime(new Date().toTimeString().slice(0, 5));
   };
 
@@ -359,7 +367,16 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                 <div className="space-y-3">
                   {/* Time Input */}
                   <div>
-                    <label className="block text-xs text-slate-300 mb-1">Time</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs text-slate-300">Time</label>
+                      <button
+                        type="button"
+                        onClick={() => setUse24Hour(!use24Hour)}
+                        className="text-xs text-slate-400 hover:text-slate-200"
+                      >
+                        {use24Hour ? 'Switch to 12h' : 'Switch to 24h'}
+                      </button>
+                    </div>
                     <input
                       type="time"
                       value={entryTime}
@@ -455,18 +472,66 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                     </div>
                   )}
 
+                  {/* Screen Form */}
+                  {newEntryType === 'screen' && (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Device</label>
+                        <select
+                          value={screenDevice}
+                          onChange={(e) => setScreenDevice(e.target.value)}
+                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        >
+                          {SCREEN_DEVICES.map(device => (
+                            <option key={device.id} value={device.id}>{device.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">From</label>
+                          <input
+                            type="time"
+                            value={screenFromTime}
+                            onChange={(e) => setScreenFromTime(e.target.value)}
+                            className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">To</label>
+                          <input
+                            type="time"
+                            value={screenToTime}
+                            onChange={(e) => setScreenToTime(e.target.value)}
+                            className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Sleep Form */}
                   {newEntryType === 'sleep' && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs text-slate-300 mb-1">Hours</label>
-                        <input
-                          type="number"
-                          step="0.5"
-                          value={sleepHours}
-                          onChange={(e) => setSleepHours(e.target.value)}
-                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                        />
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">From</label>
+                          <input
+                            type="time"
+                            value={sleepFromTime}
+                            onChange={(e) => setSleepFromTime(e.target.value)}
+                            className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">To</label>
+                          <input
+                            type="time"
+                            value={sleepToTime}
+                            onChange={(e) => setSleepToTime(e.target.value)}
+                            className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                          />
+                        </div>
                       </div>
                       <div>
                         <label className="block text-xs text-slate-300 mb-1">Quality (1-5)</label>
@@ -501,24 +566,38 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                           ))}
                         </select>
                       </div>
-                      <div>
-                        <label className="block text-xs text-slate-300 mb-1">Duration (min)</label>
-                        <input
-                          type="number"
-                          value={activityDuration}
-                          onChange={(e) => setActivityDuration(e.target.value)}
-                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                        />
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">From</label>
+                          <input
+                            type="time"
+                            value={activityFromTime}
+                            onChange={(e) => setActivityFromTime(e.target.value)}
+                            className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">To</label>
+                          <input
+                            type="time"
+                            value={activityToTime}
+                            onChange={(e) => setActivityToTime(e.target.value)}
+                            className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                          />
+                        </div>
                       </div>
-                      <div>
-                        <label className="block text-xs text-slate-300 mb-1">Or describe in your own words (NLP)</label>
-                        <textarea
-                          value={activityNlp}
-                          onChange={(e) => setActivityNlp(e.target.value)}
-                          rows={2}
-                          className="w-full rounded-lg border border-[#00FF00]/30 bg-black px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] resize-none"
-                        />
-                      </div>
+                      {activityType === 'other' && (
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">Description</label>
+                          <textarea
+                            value={activityDescription}
+                            onChange={(e) => setActivityDescription(e.target.value)}
+                            rows={2}
+                            placeholder="Describe your activity..."
+                            className="w-full rounded-lg border border-[#00FF00]/30 bg-black px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] resize-none"
+                          />
+                        </div>
+                      )}
                     </div>
                   )}
 
