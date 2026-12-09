@@ -367,7 +367,7 @@ export default function App() {
           onClose={() => setHealthKeeperOpen(false)}
         />
 
-        <ReviewerModal
+        <BluffScoreModal
           isOpen={reviewerOpen}
           onClose={() => setReviewerOpen(false)}
         />

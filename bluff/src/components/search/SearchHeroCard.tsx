@@ -267,17 +267,15 @@ export function SearchHeroCard({
       aria-label="Search and category selector"
       className="w-full max-w-5xl mx-auto px-5 py-6 sm:px-8 sm:py-7"
     >
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-5">
-        <div className="w-full sm:w-auto text-center sm:text-left">
-          <h1
-            className="text-xl sm:text-2xl font-semibold text-slate-100 tracking-tight"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            Don't Juggle, Just <span className="text-[#00FF00]">Bluff</span>
-          </h1>
-        </div>
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <h1
+          className="text-lg sm:text-xl font-semibold text-slate-100 tracking-tight flex-shrink-0"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          Don't Juggle, Just <span className="text-[#00FF00]">Bluff</span>
+        </h1>
 
-        <div className="w-full sm:w-auto flex items-center justify-center sm:justify-end gap-2 text-xs mt-2 sm:mt-0">
+        <div className="flex items-center gap-2 text-xs flex-shrink-0">
           <button
             type="button"
             onClick={async () => {
@@ -292,10 +290,9 @@ export function SearchHeroCard({
               }
             }}
             title="Detect GPS location"
-            className="h-8 px-2.5 rounded-lg border border-[#00FF00]/30 bg-black text-[#00FF00] hover:bg-[#0d1508] transition-colors inline-flex items-center gap-1.5 shrink-0"
+            className="h-8 px-2 rounded-lg border border-[#00FF00]/30 bg-black text-[#00FF00] hover:bg-[#0d1508] transition-colors inline-flex items-center gap-1"
           >
             <MapPin className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">GPS</span>
           </button>
           
           <div className="flex items-center gap-1">
@@ -319,19 +316,19 @@ export function SearchHeroCard({
                   }
                 }}
                 autoFocus
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 focus:outline-none focus:border-[#00FF00] w-24 sm:w-32"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 focus:outline-none focus:border-[#00FF00] w-20 sm:w-24"
               />
             ) : (
               <button
                 type="button"
                 onClick={() => setIsEditingCity(true)}
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 hover:border-[#00FF00] transition-colors truncate max-w-[100px] sm:max-w-[120px]"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 hover:border-[#00FF00] transition-colors truncate w-20 sm:w-24 text-center text-xs"
               >
                 {location.city || 'City'}
               </button>
             )}
             
-            <span className="text-[#00FF00] mx-1">·</span>
+            <span className="text-[#00FF00] mx-0.5">·</span>
             
             {isEditingPincode ? (
               <input
@@ -353,13 +350,13 @@ export function SearchHeroCard({
                   }
                 }}
                 autoFocus
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono text-center focus:outline-none focus:border-[#00FF00] w-16 sm:w-20"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono text-center focus:outline-none focus:border-[#00FF00] w-14 sm:w-16"
               />
             ) : (
               <button
                 type="button"
                 onClick={() => setIsEditingPincode(true)}
-                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono hover:border-[#00FF00] transition-colors w-16 sm:w-20 text-center"
+                className="h-8 px-2 rounded-lg border border-[#00FF00]/25 bg-black text-slate-200 font-mono hover:border-[#00FF00] transition-colors w-14 sm:w-16 text-center text-xs"
               >
                 {location.pincode || 'PIN'}
               </button>

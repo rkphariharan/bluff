@@ -1,420 +1,586 @@
-import { useState } from 'react';
-import { Activity, Droplets, Leaf, Moon, X, Loader2, Monitor } from 'lucide-react';
-import type { CheckInWindow, CommuteMode, DeviceType, HealthKeeperBasicInput, HealthKeeperEvaluation } from '../../types/bluff';
+import { useState, useEffect } from 'react';
+import { Activity, Droplets, Utensils, Car, Moon, Monitor, Plus, X, Star, TrendingUp } from 'lucide-react';
+
+interface HealthEntry {
+  id: string;
+  type: 'water' | 'food' | 'commute' | 'sleep' | 'screen';
+  value: string;
+  time: string;
+  details?: Record<string, any>;
+  timestamp: Date;
+}
+
+interface DailyScore {
+  date: string;
+  score: number;
+  entries: HealthEntry[];
+}
+
+const RESTAURANT_TIERS = [
+  { id: 'roadside', label: 'Roadside' },
+  { id: 'small', label: 'Small Local' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'premium', label: 'Premium' },
+  { id: 'elite', label: 'Elite' },
+];
+
+const COMMUTE_MODES = [
+  { id: 'walk', label: 'Walk' },
+  { id: 'bike', label: 'Bike' },
+  { id: 'car', label: 'Car' },
+  { id: 'public', label: 'Public Transit' },
+];
+
+const SCREEN_DEVICES = [
+  { id: 'mobile', label: 'Mobile' },
+  { id: 'laptop', label: 'Laptop' },
+  { id: 'tv', label: 'TV' },
+  { id: 'tablet', label: 'Tablet' },
+];
+
+const WATER_OPTIONS = [
+  { value: '250', label: '250ml' },
+  { value: '500', label: '500ml' },
+  { value: '750', label: '750ml' },
+  { value: '1000', label: '1L' },
+  { value: '1500', label: '1.5L' },
+  { value: '2000', label: '2L' },
+];
+
+function calculateScore(entries: HealthEntry[]): number {
+  // Simple scoring logic - will be enhanced later
+  const waterEntries = entries.filter(e => e.type === 'water');
+  const foodEntries = entries.filter(e => e.type === 'food');
+  const sleepEntries = entries.filter(e => e.type === 'sleep');
+  
+  let score = 50; // Base score
+  
+  // Water: +5 for each 500ml (max +20)
+  const waterTotal = waterEntries.reduce((sum, e) => sum + parseInt(e.value || '0'), 0);
+  score += Math.min(20, Math.floor(waterTotal / 500) * 5);
+  
+  // Food: +10 for home-cooked, +5 for outside (max +30)
+  const homeCooked = foodEntries.filter(f => f.details?.type === 'home').length;
+  const outside = foodEntries.filter(f => f.details?.type === 'outside').length;
+  score += Math.min(30, (homeCooked * 10) + (outside * 5));
+  
+  // Sleep: +5 for each hour (max +35)
+  const sleepHours = sleepEntries.reduce((sum, e) => sum + parseFloat(e.value || '0'), 0);
+  score += Math.min(35, Math.floor(sleepHours) * 5);
+  
+  // Quality bonus: +2 per star (max +10)
+  const sleepQuality = sleepEntries.reduce((sum, e) => sum + (e.details?.quality || 0), 0);
+  score += Math.min(10, sleepQuality * 2);
+  
+  return Math.min(100, Math.max(0, score));
+}
+
+function getScoreColor(score: number): string {
+  if (score >= 70) return 'text-green-400';
+  if (score >= 40) return 'text-yellow-400';
+  return 'text-red-400';
+}
+
+function getScoreBgColor(score: number): string {
+  if (score >= 70) return 'bg-green-400/10';
+  if (score >= 40) return 'bg-yellow-400/10';
+  return 'bg-red-400/10';
+}
 
 interface HealthKeeperModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const COMMUTE_OPTIONS: { value: CommuteMode; label: string }[] = [
-  { value: 'walk_wfh', label: 'Walk / WFH' },
-  { value: 'bike', label: 'Bike / Two-wheeler' },
-  { value: 'car', label: 'Car' },
-  { value: 'public_transit', label: 'Public Transit' },
-];
-
-const DEVICE_OPTIONS: { value: DeviceType; label: string }[] = [
-  { value: 'smartphone', label: 'Smartphone' },
-  { value: 'laptop', label: 'Laptop / Desktop' },
-  { value: 'tablet_tv', label: 'Tablet / TV' },
-  { value: 'mixed', label: 'Mixed devices' },
-];
-
 export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
-  const [mode, setMode] = useState<'basic' | 'deep'>('basic');
-  const [checkInWindow, setCheckInWindow] = useState<CheckInWindow>('midday');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [evaluation, setEvaluation] = useState<HealthKeeperEvaluation | null>(null);
+  const [entries, setEntries] = useState<HealthEntry[]>([]);
+  const [activeTab, setActiveTab] = useState<'log' | 'score' | 'trends'>('log');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newEntryType, setNewEntryType] = useState<HealthEntry['type']>('water');
+  
+  // New entry form state
+  const [waterAmount, setWaterAmount] = useState('500');
+  const [foodItem, setFoodItem] = useState('');
+  const [foodType, setFoodType] = useState<'home' | 'outside'>('home');
+  const [restaurantTier, setRestaurantTier] = useState('medium');
+  const [commuteMode, setCommuteMode] = useState('walk');
+  const [commuteDuration, setCommuteDuration] = useState('');
+  const [sleepHours, setSleepHours] = useState('7');
+  const [sleepQuality, setSleepQuality] = useState(3);
+  const [screenDevice, setScreenDevice] = useState('mobile');
+  const [screenDuration, setScreenDuration] = useState('');
+  const [entryTime, setEntryTime] = useState(() => {
+    const now = new Date();
+    return now.toTimeString().slice(0, 5);
+  });
 
-  // Basic mode inputs
-  const [place, setPlace] = useState('');
-  const [waterLiters, setWaterLiters] = useState(1.5);
-  const [foodNotes, setFoodNotes] = useState('');
-  const [homeCookedMeals, setHomeCookedMeals] = useState(2);
-  const [outsideMeals, setOutsideMeals] = useState(1);
-  const [outdoorNatureHours, setOutdoorNatureHours] = useState(0.5);
-  const [acHours, setAcHours] = useState(4);
-  const [commuteMode, setCommuteMode] = useState<CommuteMode>('car');
-  const [commuteMinutes, setCommuteMinutes] = useState(30);
-  const [sleepHours, setSleepHours] = useState(7);
-  const [sleepRested, setSleepRested] = useState<'rested' | 'moderate' | 'tired'>('moderate');
-  const [screenHours, setScreenHours] = useState(6);
-  const [deviceType, setDeviceType] = useState<DeviceType>('smartphone');
-
-  const handleSubmit = async () => {
-    setIsSubmitting(true);
-    try {
-      const input: HealthKeeperBasicInput = {
-        place,
-        waterLiters,
-        foodNotes,
-        homeCookedMeals,
-        outsideMeals,
-        outdoorNatureHours,
-        acHours,
-        commuteMode,
-        commuteMinutes,
-        sleepHours,
-        sleepRested,
-        screenHours,
-        deviceType,
-        checkInWindow,
-      };
-
-      const res = await fetch('/api/health-keeper/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-
-      if (!res.ok) throw new Error('Failed to evaluate');
-      const data = await res.json() as HealthKeeperEvaluation;
-      setEvaluation(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsSubmitting(false);
+  useEffect(() => {
+    // Load saved entries from localStorage
+    const saved = localStorage.getItem('bluff_health_entries');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        setEntries(parsed.map((e: any) => ({
+          ...e,
+          timestamp: new Date(e.timestamp)
+        })));
+      } catch (error) {
+        console.error('Failed to load health entries:', error);
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    // Save entries to localStorage
+    localStorage.setItem('bluff_health_entries', JSON.stringify(entries));
+  }, [entries]);
+
+  const dailyScore = calculateScore(entries);
+  const today = new Date().toLocaleDateString('en-IN', { 
+    weekday: 'short', 
+    day: 'numeric', 
+    month: 'short' 
+  });
+
+  const addEntry = () => {
+    const newEntry: HealthEntry = {
+      id: `entry-${Date.now()}`,
+      type: newEntryType,
+      value: '',
+      time: entryTime,
+      timestamp: new Date(),
+    };
+
+    switch (newEntryType) {
+      case 'water':
+        newEntry.value = waterAmount;
+        newEntry.details = { amount: `${waterAmount}ml` };
+        break;
+      case 'food':
+        newEntry.value = foodItem;
+        newEntry.details = {
+          type: foodType,
+          restaurantTier: foodType === 'outside' ? restaurantTier : undefined
+        };
+        break;
+      case 'commute':
+        newEntry.value = `${commuteDuration} min`;
+        newEntry.details = { mode: commuteMode, duration: commuteDuration };
+        break;
+      case 'sleep':
+        newEntry.value = sleepHours;
+        newEntry.details = { quality: sleepQuality };
+        break;
+      case 'screen':
+        newEntry.value = `${screenDuration} min`;
+        newEntry.details = { device: screenDevice, duration: screenDuration };
+        break;
+    }
+
+    setEntries([...entries, newEntry]);
+    setShowAddForm(false);
+    resetForm();
   };
 
   const resetForm = () => {
-    setEvaluation(null);
+    setWaterAmount('500');
+    setFoodItem('');
+    setFoodType('home');
+    setRestaurantTier('medium');
+    setCommuteMode('walk');
+    setCommuteDuration('');
+    setSleepHours('7');
+    setSleepQuality(3);
+    setScreenDevice('mobile');
+    setScreenDuration('');
+    setEntryTime(new Date().toTimeString().slice(0, 5));
+  };
+
+  const removeEntry = (id: string) => {
+    setEntries(entries.filter(entry => entry.id !== id));
+  };
+
+  const getEntryIcon = (type: HealthEntry['type']) => {
+    switch (type) {
+      case 'water': return <Droplets className="w-4 h-4" />;
+      case 'food': return <Utensils className="w-4 h-4" />;
+      case 'commute': return <Car className="w-4 h-4" />;
+      case 'sleep': return <Moon className="w-4 h-4" />;
+      case 'screen': return <Monitor className="w-4 h-4" />;
+      default: return <Activity className="w-4 h-4" />;
+    }
+  };
+
+  const getEntryLabel = (type: HealthEntry['type']) => {
+    switch (type) {
+      case 'water': return 'Water';
+      case 'food': return 'Food';
+      case 'commute': return 'Commute';
+      case 'sleep': return 'Sleep';
+      case 'screen': return 'Screen';
+      default: return 'Activity';
+    }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#00FF00]/40 bg-[#060905] shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-5 py-4 border-b border-white/10 bg-[#060905]">
-          <div className="flex items-center gap-2">
-            <Activity className="w-5 h-5 text-[#00FF00]" />
-            <h2 className="text-lg font-semibold text-slate-100">Daily Habits</h2>
+    <div
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Daily Health Tracker"
+    >
+      <div className="w-full max-w-2xl rounded-2xl border border-[#00FF00]/35 bg-[#060905] p-6 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-start justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-[#00FF00]/15 border border-[#00FF00]/35 flex items-center justify-center shrink-0">
+              <Activity className="w-5 h-5 text-[#00FF00]" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-slate-100">Daily Health Tracker</h2>
+              <p className="text-xs text-slate-400">Track your daily habits</p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/5"
+            aria-label="Close health tracker"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/5 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5">
-          {/* Mode Toggle */}
-          <div className="flex gap-2 mb-5">
-            <button
-              type="button"
-              onClick={() => setMode('basic')}
-              className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-                mode === 'basic'
-                  ? 'bg-[#00FF00] text-black'
-                  : 'border border-white/20 text-slate-300 hover:border-[#00FF00]/50'
-              }`}
-            >
-              Basic
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('deep')}
-              disabled
-              className="flex-1 py-2 rounded-lg text-sm font-medium border border-white/10 text-slate-500 cursor-not-allowed"
-            >
-              Deep (Coming Soon)
-            </button>
+        {/* Daily Score Display */}
+        <div className={`rounded-xl border ${getScoreBgColor(dailyScore)} border-[#00FF00]/25 p-4 mb-6`}>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-slate-400">Today's Score</p>
+              <p className="text-xs text-slate-500">{today}</p>
+            </div>
+            <div className="text-right">
+              <p className={`text-3xl font-bold ${getScoreColor(dailyScore)}`}>{dailyScore}</p>
+              <p className="text-xs text-slate-400">/ 100</p>
+            </div>
           </div>
-
-          {evaluation ? (
-            /* Results View */
-            <div className="space-y-4">
-              <div className="text-center py-4">
-                <div className="text-5xl font-bold text-[#00FF00]">{evaluation.overallScorePct}%</div>
-                <p className="text-sm text-slate-400 mt-1">Healthy Activity</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-white/10 bg-black p-3 text-center">
-                  <Leaf className="w-5 h-5 text-green-400 mx-auto mb-1" />
-                  <div className="text-lg font-semibold text-slate-100">{evaluation.pillars.air}%</div>
-                  <p className="text-xs text-slate-400">Air</p>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black p-3 text-center">
-                  <Droplets className="w-5 h-5 text-blue-400 mx-auto mb-1" />
-                  <div className="text-lg font-semibold text-slate-100">{evaluation.pillars.water}%</div>
-                  <p className="text-xs text-slate-400">Water</p>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black p-3 text-center">
-                  <Heart className="w-5 h-5 text-orange-400 mx-auto mb-1" />
-                  <div className="text-lg font-semibold text-slate-100">{evaluation.pillars.food}%</div>
-                  <p className="text-xs text-slate-400">Food</p>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black p-3 text-center">
-                  <Moon className="w-5 h-5 text-purple-400 mx-auto mb-1" />
-                  <div className="text-lg font-semibold text-slate-100">{evaluation.pillars.sleep}%</div>
-                  <p className="text-xs text-slate-400">Sleep</p>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-white/10 bg-black p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <Monitor className="w-4 h-4 text-slate-400" />
-                  <span className="text-xs text-slate-400">Screen Balance</span>
-                </div>
-                <p className="text-sm text-slate-200">{evaluation.screenBalanceNote}</p>
-              </div>
-
-              <div className="rounded-xl border border-[#00FF00]/30 bg-[#0d1508] p-3">
-                <p className="text-sm text-slate-100 mb-2">{evaluation.summary}</p>
-                <ul className="space-y-1.5">
-                  {evaluation.suggestions.map((s, i) => (
-                    <li key={i} className="text-xs text-slate-300 flex gap-2">
-                      <span className="text-[#8ce600]">•</span>
-                      {s}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <p className="text-[10px] text-slate-500 text-center">{evaluation.disclaimer}</p>
-
-              <button
-                type="button"
-                onClick={resetForm}
-                className="w-full py-2.5 rounded-xl border border-[#00FF00]/40 text-[#00FF00] text-sm font-medium hover:bg-[#00FF00]/10"
-              >
-                Log Another Check-in
-              </button>
-            </div>
-          ) : (
-            /* Input Form */
-            <div className="space-y-4">
-              {/* Check-in Window */}
-              <div>
-                <label className="text-xs text-slate-400 mb-1.5 block">Check-in Time</label>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCheckInWindow('midday')}
-                    className={`flex-1 py-2 rounded-lg text-xs font-medium ${
-                      checkInWindow === 'midday'
-                        ? 'bg-[#00FF00]/20 border border-[#00FF00] text-[#00FF00]'
-                        : 'border border-white/20 text-slate-300'
-                    }`}
-                  >
-                    Mid-day
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCheckInWindow('evening')}
-                    className={`flex-1 py-2 rounded-lg text-xs font-medium ${
-                      checkInWindow === 'evening'
-                        ? 'bg-[#00FF00]/20 border border-[#00FF00] text-[#00FF00]'
-                        : 'border border-white/20 text-slate-300'
-                    }`}
-                  >
-                    Evening
-                  </button>
-                </div>
-              </div>
-
-              {/* Place */}
-              <div>
-                <label className="text-xs text-slate-400 mb-1.5 block">Your Location/Place</label>
-                <input
-                  type="text"
-                  value={place}
-                  onChange={(e) => setPlace(e.target.value)}
-                  placeholder="e.g. Chennai, Office, Home"
-                  className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#00FF00] focus:outline-none"
-                />
-              </div>
-
-              {/* Water */}
-              <div>
-                <label className="text-xs text-slate-400 mb-1.5 block">
-                  Water intake today: {waterLiters}L
-                </label>
-                <input
-                  type="range"
-                  min="0"
-                  max="5"
-                  step="0.25"
-                  value={waterLiters}
-                  onChange={(e) => setWaterLiters(parseFloat(e.target.value))}
-                  className="w-full accent-[#00FF00]"
-                />
-              </div>
-
-              {/* Food */}
-              <div>
-                <label className="text-xs text-slate-400 mb-1.5 block">What did you eat today?</label>
-                <textarea
-                  value={foodNotes}
-                  onChange={(e) => setFoodNotes(e.target.value)}
-                  placeholder="e.g. idli, dal rice, fruits, coffee..."
-                  rows={2}
-                  className="w-full rounded-lg border border-white/20 bg-black px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#00FF00] focus:outline-none resize-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Home-cooked meals</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="5"
-                    value={homeCookedMeals}
-                    onChange={(e) => setHomeCookedMeals(parseInt(e.target.value) || 0)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Outside meals</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="5"
-                    value={outsideMeals}
-                    onChange={(e) => setOutsideMeals(parseInt(e.target.value) || 0)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Air */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Outdoor/Nature (hrs)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="12"
-                    step="0.5"
-                    value={outdoorNatureHours}
-                    onChange={(e) => setOutdoorNatureHours(parseFloat(e.target.value) || 0)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">AC time (hrs)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="24"
-                    value={acHours}
-                    onChange={(e) => setAcHours(parseFloat(e.target.value) || 0)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Commute */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Commute mode</label>
-                  <select
-                    value={commuteMode}
-                    onChange={(e) => setCommuteMode(e.target.value as CommuteMode)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  >
-                    {COMMUTE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Commute (mins)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="300"
-                    value={commuteMinutes}
-                    onChange={(e) => setCommuteMinutes(parseInt(e.target.value) || 0)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Sleep */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Sleep last night (hrs)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="14"
-                    step="0.5"
-                    value={sleepHours}
-                    onChange={(e) => setSleepHours(parseFloat(e.target.value) || 0)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">How rested?</label>
-                  <select
-                    value={sleepRested}
-                    onChange={(e) => setSleepRested(e.target.value as 'rested' | 'moderate' | 'tired')}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  >
-                    <option value="rested">Well Rested</option>
-                    <option value="moderate">Moderate</option>
-                    <option value="tired">Tired</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Screen */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Screen time (hrs)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="18"
-                    step="0.5"
-                    value={screenHours}
-                    onChange={(e) => setScreenHours(parseFloat(e.target.value) || 0)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 mb-1.5 block">Primary device</label>
-                  <select
-                    value={deviceType}
-                    onChange={(e) => setDeviceType(e.target.value as DeviceType)}
-                    className="w-full h-10 rounded-lg border border-white/20 bg-black px-3 text-sm text-slate-100 focus:border-[#8ce600] focus:outline-none"
-                  >
-                    {DEVICE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-                className="w-full py-3 rounded-xl bg-[#00FF00] text-black font-semibold text-sm hover:bg-[#00DD00] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Evaluating...
-                  </>
-                ) : (
-                  'Get My Score'
-                )}
-              </button>
-
-              <p className="text-[10px] text-slate-500 text-center">
-                Evaluates daily habits only. Not medical advice.
-              </p>
-            </div>
-          )}
+          <div className="mt-3 h-2 bg-black rounded-full overflow-hidden">
+            <div 
+              className={`h-full ${dailyScore >= 70 ? 'bg-green-400' : dailyScore >= 40 ? 'bg-yellow-400' : 'bg-red-400'}`}
+              style={{ width: `${dailyScore}%` }}
+            />
+          </div>
         </div>
+
+        {/* Tabs */}
+        <div className="grid grid-cols-3 gap-2 border-b border-white/10 text-xs mb-6">
+          <button
+            type="button"
+            onClick={() => setActiveTab('log')}
+            className={`py-2 font-medium inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === 'log'
+                ? 'border-[#00FF00] text-[#00FF00]'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>Log</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('score')}
+            className={`py-2 font-medium inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === 'score'
+                ? 'border-[#00FF00] text-[#00FF00]'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>Score</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('trends')}
+            className={`py-2 font-medium inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === 'trends'
+                ? 'border-[#00FF00] text-[#00FF00]'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>Trends</span>
+          </button>
+        </div>
+
+        {activeTab === 'log' && (
+          <>
+            {/* Add Entry Button */}
+            {!showAddForm && (
+              <button
+                type="button"
+                onClick={() => setShowAddForm(true)}
+                className="w-full min-h-[48px] mb-6 rounded-xl border border-dashed border-[#00FF00]/40 text-[#00FF00] hover:bg-[#00FF00]/10 transition-colors flex items-center justify-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Health Entry</span>
+              </button>
+            )}
+
+            {/* Add Entry Form */}
+            {showAddForm && (
+              <div className="mb-6 rounded-xl border border-[#00FF00]/30 bg-black p-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-sm font-medium text-slate-200">Add New Entry</h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(false)}
+                    className="p-1 text-slate-400 hover:text-slate-200"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  {(['water', 'food', 'commute', 'sleep', 'screen'] as const).map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setNewEntryType(type)}
+                      className={`min-h-[40px] rounded-lg border text-xs font-medium transition-colors flex items-center justify-center gap-2 ${
+                        newEntryType === type
+                          ? 'border-[#00FF00] bg-[#00FF00]/15 text-[#00FF00]'
+                          : 'border-white/10 bg-black text-slate-300 hover:border-[#00FF00]/60'
+                      }`}
+                    >
+                      {getEntryIcon(type)}
+                      <span>{getEntryLabel(type)}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Entry Type Specific Form */}
+                <div className="space-y-3">
+                  {/* Time Input */}
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">Time</label>
+                    <input
+                      type="time"
+                      value={entryTime}
+                      onChange={(e) => setEntryTime(e.target.value)}
+                      className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                    />
+                  </div>
+
+                  {/* Water Form */}
+                  {newEntryType === 'water' && (
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">Amount</label>
+                      <select
+                        value={waterAmount}
+                        onChange={(e) => setWaterAmount(e.target.value)}
+                        className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                      >
+                        {WATER_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Food Form */}
+                  {newEntryType === 'food' && (
+                    <>
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Food Item</label>
+                        <input
+                          type="text"
+                          value={foodItem}
+                          onChange={(e) => setFoodItem(e.target.value)}
+                          placeholder="What did you eat?"
+                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">Type</label>
+                          <select
+                            value={foodType}
+                            onChange={(e) => setFoodType(e.target.value as 'home' | 'outside')}
+                            className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                          >
+                            <option value="home">Home-cooked</option>
+                            <option value="outside">Outside</option>
+                          </select>
+                        </div>
+                        {foodType === 'outside' && (
+                          <div>
+                            <label className="block text-xs text-slate-300 mb-1">Restaurant Tier</label>
+                            <select
+                              value={restaurantTier}
+                              onChange={(e) => setRestaurantTier(e.target.value)}
+                              className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                            >
+                              {RESTAURANT_TIERS.map(tier => (
+                                <option key={tier.id} value={tier.id}>{tier.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  {/* Commute Form */}
+                  {newEntryType === 'commute' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Mode</label>
+                        <select
+                          value={commuteMode}
+                          onChange={(e) => setCommuteMode(e.target.value)}
+                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        >
+                          {COMMUTE_MODES.map(mode => (
+                            <option key={mode.id} value={mode.id}>{mode.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Duration (min)</label>
+                        <input
+                          type="number"
+                          value={commuteDuration}
+                          onChange={(e) => setCommuteDuration(e.target.value)}
+                          placeholder="30"
+                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Sleep Form */}
+                  {newEntryType === 'sleep' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Hours</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={sleepHours}
+                          onChange={(e) => setSleepHours(e.target.value)}
+                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Quality (1-5)</label>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map(star => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setSleepQuality(star)}
+                              className={`p-1 ${star <= sleepQuality ? 'text-yellow-400' : 'text-slate-600'}`}
+                            >
+                              <Star className="w-4 h-4 fill-current" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Screen Form */}
+                  {newEntryType === 'screen' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Device</label>
+                        <select
+                          value={screenDevice}
+                          onChange={(e) => setScreenDevice(e.target.value)}
+                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        >
+                          {SCREEN_DEVICES.map(device => (
+                            <option key={device.id} value={device.id}>{device.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Duration (min)</label>
+                        <input
+                          type="number"
+                          value={screenDuration}
+                          onChange={(e) => setScreenDuration(e.target.value)}
+                          placeholder="60"
+                          className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={addEntry}
+                    className="w-full min-h-[40px] mt-4 rounded-lg bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors"
+                  >
+                    Add Entry
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Entries List */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-medium text-slate-200">Today's Entries</h3>
+              {entries.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-8">No entries yet. Add your first health entry!</p>
+              ) : (
+                entries.map(entry => (
+                  <div
+                    key={entry.id}
+                    className="rounded-lg border border-white/10 bg-black p-3 flex items-center justify-between"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-[#00FF00]/10 border border-[#00FF00]/25 flex items-center justify-center">
+                        {getEntryIcon(entry.type)}
+                      </div>
+                      <div>
+                        <p className="text-sm text-slate-200">{getEntryLabel(entry.type)}</p>
+                        <p className="text-xs text-slate-400">{entry.time} • {entry.value}</p>
+                        {entry.details && (
+                          <p className="text-xs text-slate-500 mt-1">
+                            {entry.details.type === 'outside' && `Restaurant: ${RESTAURANT_TIERS.find(t => t.id === entry.details?.restaurantTier)?.label}`}
+                            {entry.details.quality && `Quality: ${entry.details.quality}/5`}
+                            {entry.details.mode && `Mode: ${COMMUTE_MODES.find(m => m.id === entry.details?.mode)?.label}`}
+                            {entry.details.device && `Device: ${SCREEN_DEVICES.find(d => d.id === entry.details?.device)?.label}`}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeEntry(entry.id)}
+                      className="p-1 text-slate-500 hover:text-red-400"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'score' && (
+          <div className="text-center py-8">
+            <p className="text-sm text-slate-400">Score breakdown and insights coming soon!</p>
+          </div>
+        )}
+
+        {activeTab === 'trends' && (
+          <div className="text-center py-8">
+            <p className="text-sm text-slate-400">Weekly trends and analytics coming soon!</p>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -46,8 +46,8 @@ export function TopHeader({ userName, onOpenProfile, onGoHome, onOpenHealthKeepe
         <button
           type="button"
           onClick={onOpenReviewer}
-          aria-label="Reviewer"
-          title="Reviewer - Share opinions"
+          aria-label="BluffScore"
+          title="BluffScore - Rate products"
           className="h-10 w-10 rounded-full border border-[#00FF00]/35 bg-[#060905] text-slate-200 hover:text-[#00FF00] hover:bg-[#0d1508] hover:border-[#00FF00]/75 transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00FF00]"
         >
           <MessageSquareText className="w-4 h-4 text-[#00FF00]" />
