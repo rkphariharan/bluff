@@ -86,7 +86,8 @@ export function BluffChatPanel({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const greetingText = userName
-    ? `Hi ${userName}! I am Agent Bluff. Ask me about products, specs, comparisons, or prices.';
+    ? `Hi ${userName}! I am Agent Bluff. Ask me about products, specs, comparisons, or prices.`
+    : 'Hi! I am Agent Bluff. Ask me about products, specs, comparisons, or prices.';
 
   useEffect(() => {
     if (resetSignal > 0) {
