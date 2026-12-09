@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { MessageSquareText, Search, Filter, Star, X, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { MessageSquareText, Search, Star, X, ThumbsUp, ThumbsDown } from 'lucide-react';
 
 interface Review {
   id: string;
   productName: string;
   category: string;
   brand: string;
+  variant: string;
   rating: number;
   reviewText: string;
   userName: string;
@@ -20,6 +21,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'iPhone 15 Pro',
     category: 'Smartphones',
     brand: 'Apple',
+    variant: '256GB',
     rating: 4.5,
     reviewText: 'Great camera and battery life. The titanium finish feels premium.',
     userName: 'TechEnthusiast',
@@ -32,6 +34,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'Samsung Galaxy S24',
     category: 'Smartphones',
     brand: 'Samsung',
+    variant: '512GB',
     rating: 4.0,
     reviewText: 'AI features are useful but battery could be better.',
     userName: 'MobileUser',
@@ -44,6 +47,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'OnePlus 12',
     category: 'Smartphones',
     brand: 'OnePlus',
+    variant: '256GB',
     rating: 4.2,
     reviewText: 'Fast charging is amazing. OxygenOS is clean and smooth.',
     userName: 'SpeedLover',
@@ -56,6 +60,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'MacBook Air M3',
     category: 'Laptops',
     brand: 'Apple',
+    variant: '16GB/512GB',
     rating: 4.8,
     reviewText: 'Incredible performance and battery life. Perfect for students.',
     userName: 'StudentPro',
@@ -68,6 +73,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'Dell XPS 13',
     category: 'Laptops',
     brand: 'Dell',
+    variant: '32GB/1TB',
     rating: 4.3,
     reviewText: 'Beautiful display and build quality. Good for professionals.',
     userName: 'Designer',
@@ -80,6 +86,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'Sony WH-1000XM5',
     category: 'Headphones',
     brand: 'Sony',
+    variant: 'Black',
     rating: 4.7,
     reviewText: 'Best noise cancellation in the market. Comfortable for long use.',
     userName: 'AudioPhile',
@@ -92,6 +99,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'Boat Rockerz 550',
     category: 'Headphones',
     brand: 'Boat',
+    variant: 'Blue',
     rating: 3.8,
     reviewText: 'Good value for money. Bass is punchy but could be more balanced.',
     userName: 'BudgetBuyer',
@@ -104,6 +112,7 @@ const SAMPLE_REVIEWS: Review[] = [
     productName: 'Amul Butter',
     category: 'Dairy',
     brand: 'Amul',
+    variant: '500g',
     rating: 4.5,
     reviewText: 'Fresh and creamy. Perfect for toast and cooking.',
     userName: 'HomeChef',
@@ -124,42 +133,34 @@ interface BluffScoreModalProps {
 export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
   const [reviews, setReviews] = useState<Review[]>(SAMPLE_REVIEWS);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedBrand, setSelectedBrand] = useState('All');
-  const [minRating, setMinRating] = useState(0);
   const [activeTab, setActiveTab] = useState<'rate' | 'browse'>('browse');
   
   // New review form state
   const [productName, setProductName] = useState('');
-  const [category, setCategory] = useState('');
   const [brand, setBrand] = useState('');
+  const [variant, setVariant] = useState('');
   const [rating, setRating] = useState(0);
   const [reviewText, setReviewText] = useState('');
 
   const filteredReviews = reviews.filter(review => {
     const matchesSearch = searchQuery === '' || 
-      review.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      review.brand.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      review.category.toLowerCase().includes(searchQuery.toLowerCase());
+      review.productName.toLowerCase().includes(searchQuery.toLowerCase());
     
-    const matchesCategory = selectedCategory === 'All' || review.category === selectedCategory;
-    const matchesBrand = selectedBrand === 'All' || review.brand === selectedBrand;
-    const matchesRating = review.rating >= minRating;
-    
-    return matchesSearch && matchesCategory && matchesBrand && matchesRating;
+    return matchesSearch;
   });
 
   const handleSubmitReview = () => {
-    if (!productName || !category || !brand || rating === 0 || !reviewText) {
-      alert('Please fill all fields');
+    if (!productName || !brand || rating === 0 || !reviewText) {
+      alert('Please fill required fields');
       return;
     }
 
     const newReview: Review = {
       id: `review-${Date.now()}`,
       productName,
-      category,
+      category: '', // Empty for now
       brand,
+      variant,
       rating,
       reviewText,
       userName: 'You',
@@ -173,8 +174,8 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
     
     // Reset form
     setProductName('');
-    setCategory('');
     setBrand('');
+    setVariant('');
     setRating(0);
     setReviewText('');
   };
@@ -245,56 +246,22 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
             }`}
           >
             <Star className="w-3.5 h-3.5" />
-            <span>Rate Product</span>
+            <span>Rate</span>
           </button>
         </div>
 
         {activeTab === 'browse' && (
           <>
-            {/* Search and Filters */}
-            <div className="mb-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <div className="flex-1 relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-500" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search products, brands, categories..."
-                    className="w-full min-h-[40px] pl-10 pr-3 rounded-lg border border-[#00FF00]/30 bg-black text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Filter className="w-4 h-4 text-slate-400" />
-                  <select
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="min-h-[40px] px-3 rounded-lg border border-[#00FF00]/30 bg-black text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                  >
-                    {CATEGORIES.map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
-                  <select
-                    value={selectedBrand}
-                    onChange={(e) => setSelectedBrand(e.target.value)}
-                    className="min-h-[40px] px-3 rounded-lg border border-[#00FF00]/30 bg-black text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                  >
-                    {BRANDS.map(brand => (
-                      <option key={brand} value={brand}>{brand}</option>
-                    ))}
-                  </select>
-                  <select
-                    value={minRating}
-                    onChange={(e) => setMinRating(parseFloat(e.target.value))}
-                    className="min-h-[40px] px-3 rounded-lg border border-[#00FF00]/30 bg-black text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                  >
-                    <option value="0">All Ratings</option>
-                    <option value="3.5">3.5+ Stars</option>
-                    <option value="4.0">4.0+ Stars</option>
-                    <option value="4.5">4.5+ Stars</option>
-                  </select>
-                </div>
+            {/* Search only */}
+            <div className="mb-6">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-500" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full min-h-[40px] pl-10 pr-3 rounded-lg border border-[#00FF00]/30 bg-black text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                />
               </div>
             </div>
 
@@ -308,7 +275,7 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
 
               {filteredReviews.length === 0 ? (
                 <div className="text-center py-8">
-                  <p className="text-sm text-slate-400">No reviews found. Try different filters or add a review!</p>
+                  <p className="text-sm text-slate-400">No reviews found. Try a different search or add a review!</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -320,7 +287,7 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
                       <div className="flex items-start justify-between mb-3">
                         <div>
                           <h3 className="text-sm font-medium text-slate-100">{review.productName}</h3>
-                          <p className="text-xs text-slate-500">{review.brand} • {review.category}</p>
+                          <p className="text-xs text-slate-500">{review.brand} • {review.variant}</p>
                         </div>
                         <div className="flex items-center gap-1">
                           <Star className="w-4 h-4 text-yellow-400 fill-current" />
@@ -366,66 +333,62 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
 
         {activeTab === 'rate' && (
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-slate-200">Rate a Product</h3>
+            <h3 className="text-sm font-medium text-slate-200">Rate</h3>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs text-slate-300 mb-1">Product Name *</label>
+                <label className="block text-xs text-slate-300 mb-1">Product Name</label>
                 <input
                   type="text"
                   value={productName}
                   onChange={(e) => setProductName(e.target.value)}
-                  placeholder="e.g., iPhone 15 Pro"
                   className="w-full min-h-[40px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
                 />
               </div>
               
               <div>
-                <label className="block text-xs text-slate-300 mb-1">Category *</label>
-                <input
-                  type="text"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  placeholder="e.g., Smartphones"
-                  className="w-full min-h-[40px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Brand *</label>
+                <label className="block text-xs text-slate-300 mb-1">Brand</label>
                 <input
                   type="text"
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
-                  placeholder="e.g., Apple"
                   className="w-full min-h-[40px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
                 />
               </div>
               
               <div>
-                <label className="block text-xs text-slate-300 mb-1">Rating *</label>
+                <label className="block text-xs text-slate-300 mb-1">Variant</label>
+                <input
+                  type="text"
+                  value={variant}
+                  onChange={(e) => setVariant(e.target.value)}
+                  className="w-full min-h-[40px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Rating</label>
                 <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map(star => (
+                  {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map(star => (
                     <button
                       key={star}
                       type="button"
                       onClick={() => setRating(star)}
                       className={`p-1 ${star <= rating ? 'text-yellow-400' : 'text-slate-600'}`}
                     >
-                      <Star className="w-6 h-6 fill-current" />
+                      <Star className="w-5 h-5 fill-current" />
                     </button>
                   ))}
-                  <span className="text-sm text-slate-400 ml-2">{rating}.0/5.0</span>
+                  <span className="text-sm text-slate-400 ml-2">{rating}/5.0</span>
                 </div>
               </div>
             </div>
             
             <div>
-              <label className="block text-xs text-slate-300 mb-1">Your Review *</label>
+              <label className="block text-xs text-slate-300 mb-1">Your Review</label>
               <textarea
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
-                placeholder="Share your honest experience with this product..."
                 rows={4}
                 className="w-full rounded-lg border border-[#00FF00]/30 bg-black px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] resize-none"
               />

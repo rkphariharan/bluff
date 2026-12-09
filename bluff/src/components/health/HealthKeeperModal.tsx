@@ -3,7 +3,7 @@ import { Activity, Droplets, Utensils, Car, Moon, Monitor, Plus, X, Star, Trendi
 
 interface HealthEntry {
   id: string;
-  type: 'water' | 'food' | 'commute' | 'sleep' | 'screen';
+  type: 'water' | 'food' | 'commute' | 'sleep' | 'screen' | 'activity';
   value: string;
   time: string;
   details?: Record<string, any>;
@@ -31,11 +31,13 @@ const COMMUTE_MODES = [
   { id: 'public', label: 'Public Transit' },
 ];
 
-const SCREEN_DEVICES = [
-  { id: 'mobile', label: 'Mobile' },
-  { id: 'laptop', label: 'Laptop' },
-  { id: 'tv', label: 'TV' },
-  { id: 'tablet', label: 'Tablet' },
+const ACTIVITY_TYPES = [
+  { id: 'walk', label: 'Walk' },
+  { id: 'jog', label: 'Jog' },
+  { id: 'exercise', label: 'Exercise' },
+  { id: 'weightlift', label: 'Weightlift' },
+  { id: 'yoga', label: 'Yoga' },
+  { id: 'other', label: 'Other' },
 ];
 
 const WATER_OPTIONS = [
@@ -48,12 +50,14 @@ const WATER_OPTIONS = [
 ];
 
 function calculateScore(entries: HealthEntry[]): number {
+  if (entries.length === 0) return 0;
+  
   // Simple scoring logic - will be enhanced later
   const waterEntries = entries.filter(e => e.type === 'water');
   const foodEntries = entries.filter(e => e.type === 'food');
   const sleepEntries = entries.filter(e => e.type === 'sleep');
   
-  let score = 50; // Base score
+  let score = 0; // Start from 0
   
   // Water: +5 for each 500ml (max +20)
   const waterTotal = waterEntries.reduce((sum, e) => sum + parseInt(e.value || '0'), 0);
@@ -109,6 +113,9 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
   const [sleepQuality, setSleepQuality] = useState(3);
   const [screenDevice, setScreenDevice] = useState('mobile');
   const [screenDuration, setScreenDuration] = useState('');
+  const [activityType, setActivityType] = useState('walk');
+  const [activityDuration, setActivityDuration] = useState('');
+  const [activityNlp, setActivityNlp] = useState('');
   const [entryTime, setEntryTime] = useState(() => {
     const now = new Date();
     return now.toTimeString().slice(0, 5);
@@ -175,6 +182,14 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
         newEntry.value = `${screenDuration} min`;
         newEntry.details = { device: screenDevice, duration: screenDuration };
         break;
+      case 'activity':
+        newEntry.value = activityNlp || activityType;
+        newEntry.details = { 
+          type: activityType, 
+          duration: activityDuration,
+          nlp: activityNlp 
+        };
+        break;
     }
 
     setEntries([...entries, newEntry]);
@@ -193,6 +208,9 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
     setSleepQuality(3);
     setScreenDevice('mobile');
     setScreenDuration('');
+    setActivityType('walk');
+    setActivityDuration('');
+    setActivityNlp('');
     setEntryTime(new Date().toTimeString().slice(0, 5));
   };
 
@@ -207,6 +225,7 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
       case 'commute': return <Car className="w-4 h-4" />;
       case 'sleep': return <Moon className="w-4 h-4" />;
       case 'screen': return <Monitor className="w-4 h-4" />;
+      case 'activity': return <Activity className="w-4 h-4" />;
       default: return <Activity className="w-4 h-4" />;
     }
   };
@@ -218,6 +237,7 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
       case 'commute': return 'Commute';
       case 'sleep': return 'Sleep';
       case 'screen': return 'Screen';
+      case 'activity': return 'Activity';
       default: return 'Activity';
     }
   };
@@ -252,25 +272,27 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
           </button>
         </div>
 
-        {/* Daily Score Display */}
-        <div className={`rounded-xl border ${getScoreBgColor(dailyScore)} border-[#00FF00]/25 p-4 mb-6`}>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-400">Today's Score</p>
-              <p className="text-xs text-slate-500">{today}</p>
+        {/* Daily Score Display - Only show when entries exist */}
+        {entries.length > 0 && (
+          <div className={`rounded-xl border ${getScoreBgColor(dailyScore)} border-[#00FF00]/25 p-4 mb-6`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-slate-400">Today's Score</p>
+                <p className="text-xs text-slate-500">{today}</p>
+              </div>
+              <div className="text-right">
+                <p className={`text-3xl font-bold ${getScoreColor(dailyScore)}`}>{dailyScore}</p>
+                <p className="text-xs text-slate-400">/ 100</p>
+              </div>
             </div>
-            <div className="text-right">
-              <p className={`text-3xl font-bold ${getScoreColor(dailyScore)}`}>{dailyScore}</p>
-              <p className="text-xs text-slate-400">/ 100</p>
+            <div className="mt-3 h-2 bg-black rounded-full overflow-hidden">
+              <div 
+                className={`h-full ${dailyScore >= 70 ? 'bg-green-400' : dailyScore >= 40 ? 'bg-yellow-400' : 'bg-red-400'}`}
+                style={{ width: `${dailyScore}%` }}
+              />
             </div>
           </div>
-          <div className="mt-3 h-2 bg-black rounded-full overflow-hidden">
-            <div 
-              className={`h-full ${dailyScore >= 70 ? 'bg-green-400' : dailyScore >= 40 ? 'bg-yellow-400' : 'bg-red-400'}`}
-              style={{ width: `${dailyScore}%` }}
-            />
-          </div>
-        </div>
+        )}
 
         {/* Tabs */}
         <div className="grid grid-cols-3 gap-2 border-b border-white/10 text-xs mb-6">
@@ -341,7 +363,7 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 mb-4">
-                  {(['water', 'food', 'commute', 'sleep', 'screen'] as const).map((type) => (
+                  {(['water', 'food', 'commute', 'sleep', 'screen', 'activity'] as const).map((type) => (
                     <button
                       key={type}
                       type="button"
@@ -489,18 +511,18 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                     </div>
                   )}
 
-                  {/* Screen Form */}
-                  {newEntryType === 'screen' && (
-                    <div className="grid grid-cols-2 gap-3">
+                  {/* Activity Form */}
+                  {newEntryType === 'activity' && (
+                    <div className="space-y-3">
                       <div>
-                        <label className="block text-xs text-slate-300 mb-1">Device</label>
+                        <label className="block text-xs text-slate-300 mb-1">Activity Type</label>
                         <select
-                          value={screenDevice}
-                          onChange={(e) => setScreenDevice(e.target.value)}
+                          value={activityType}
+                          onChange={(e) => setActivityType(e.target.value)}
                           className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
                         >
-                          {SCREEN_DEVICES.map(device => (
-                            <option key={device.id} value={device.id}>{device.label}</option>
+                          {ACTIVITY_TYPES.map(activity => (
+                            <option key={activity.id} value={activity.id}>{activity.label}</option>
                           ))}
                         </select>
                       </div>
@@ -508,10 +530,18 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
                         <label className="block text-xs text-slate-300 mb-1">Duration (min)</label>
                         <input
                           type="number"
-                          value={screenDuration}
-                          onChange={(e) => setScreenDuration(e.target.value)}
-                          placeholder="60"
+                          value={activityDuration}
+                          onChange={(e) => setActivityDuration(e.target.value)}
                           className="w-full min-h-[36px] rounded-lg border border-[#00FF00]/30 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Or describe in your own words (NLP)</label>
+                        <textarea
+                          value={activityNlp}
+                          onChange={(e) => setActivityNlp(e.target.value)}
+                          rows={2}
+                          className="w-full rounded-lg border border-[#00FF00]/30 bg-black px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] resize-none"
                         />
                       </div>
                     </div>
