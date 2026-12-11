@@ -159,17 +159,10 @@ export default function App() {
     flow.selectVertical(v);
   };
 
-  // Determine what the content panel shows — only ONE thing at a time, no stacking
-  const showNews = newsPanelOpen;
-  const showQueue = !showNews && flow.productQueue.length > 0;
-  const showResults = !showNews && !showQueue && (flow.comparison !== null || flow.isComparing);
-  const showDrilldown = !showNews && !showQueue && !showResults;
-
   return (
     <AppErrorBoundary>
       <Analytics />
-      {/* Full-screen fixed layout — no page scroll */}
-      <div className="h-screen bg-black text-slate-100 flex flex-col overflow-hidden">
+      <div className="min-h-screen bg-black text-slate-100 flex flex-col">
         <TopHeader
           userName={currentUser?.name ?? null}
           onOpenProfile={() => setProfileOpen(true)}
@@ -185,8 +178,7 @@ export default function App() {
           }}
         />
 
-        {/* Search strip — fixed, never scrolls away */}
-        <div className="w-full px-4 sm:px-6 pt-4 pb-2 shrink-0">
+        <main className="flex-1 w-full px-4 sm:px-6 pt-5 pb-16">
           <SearchHeroCard
             searchInputRef={flow.searchInputRef}
             searchText={flow.searchText}
@@ -208,46 +200,20 @@ export default function App() {
             onSubmit={(q, v) => handleBluffSubmit(false, q, v)}
             isBusy={flow.isAnalyzing || flow.isComparing}
           />
+
           {flow.errorMessage && (
-            <div role="alert" className="w-full max-w-5xl mx-auto mt-2 rounded-xl border border-red-500/60 bg-red-950/30 px-4 py-2.5 text-sm text-red-200 break-words">
+            <div role="alert" className="w-full max-w-5xl mx-auto mt-4 rounded-xl border border-red-500/60 bg-red-950/30 px-4 py-3 text-sm text-red-200 break-words">
               {flow.errorMessage}
             </div>
           )}
-        </div>
 
-        {/* Content panel — fills remaining height, scrolls internally only */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-4 min-h-0">
-
-          {/* NEWS */}
-          {showNews && (
+          {/* News panel */}
+          {newsPanelOpen && (
             <NewsPanel onClose={() => { setNewsPanelOpen(false); flow.resetToHome(); }} />
           )}
 
-          {/* MULTI-ITEM QUEUE — replaces drill-down when active */}
-          {showQueue && (
-            <MultiItemQueuePanel
-              items={flow.productQueue}
-              onToggleExpand={flow.toggleQueueItemExpand}
-              onSelectSlotOption={flow.selectQueueItemSlot}
-              onSkipItemSlots={flow.skipQueueItemSlots}
-              onCompareItemNow={flow.compareQueueItemNow}
-              onRemoveItem={flow.removeQueueItem}
-              onClearAll={flow.clearQueue}
-            />
-          )}
-
-          {/* COMPARISON RESULTS — replaces drill-down when results are ready */}
-          {showResults && (
-            <ComparisonTable
-              comparison={flow.comparison}
-              isLoading={flow.isComparing}
-              onClose={() => { flow.closeComparison(); flow.clearBasket(); }}
-              basket={flow.compareMode === 'cross-product' ? flow.basket : []}
-            />
-          )}
-
-          {/* DRILL-DOWN TILES — default state */}
-          {showDrilldown && (
+          {/* Drill-down tiles — hidden when results are showing */}
+          {!newsPanelOpen && !flow.comparison && !flow.isComparing && flow.productQueue.length === 0 && (
             <CategoryDrilldownPanel
               activeVertical={flow.activeVertical}
               categories={flow.categoriesForVertical}
@@ -280,7 +246,28 @@ export default function App() {
               onJumpToBrandLevel={flow.jumpToBrandLevel}
             />
           )}
-        </div>
+
+          {/* Multi-item queue */}
+          {flow.productQueue.length > 0 && (
+            <MultiItemQueuePanel
+              items={flow.productQueue}
+              onToggleExpand={flow.toggleQueueItemExpand}
+              onSelectSlotOption={flow.selectQueueItemSlot}
+              onSkipItemSlots={flow.skipQueueItemSlots}
+              onCompareItemNow={flow.compareQueueItemNow}
+              onRemoveItem={flow.removeQueueItem}
+              onClearAll={flow.clearQueue}
+            />
+          )}
+
+          {/* Comparison table — replaces drill-down when results are ready */}
+          <ComparisonTable
+            comparison={flow.comparison}
+            isLoading={flow.isComparing}
+            onClose={() => { flow.closeComparison(); flow.clearBasket(); }}
+            basket={flow.compareMode === 'cross-product' ? flow.basket : []}
+          />
+        </main>
 
         <BluffChatPanel
           userName={currentUser?.name ?? null}

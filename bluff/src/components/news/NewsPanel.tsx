@@ -100,6 +100,8 @@ interface NewsPanelProps {
   onClose: () => void;
 }
 
+const PAGE_SIZE = 5;
+
 export function NewsPanel({ onClose }: NewsPanelProps) {
   const [region, setRegion] = useState<Region>('india');
   const [category, setCategory] = useState<NewsCategory>('all');
@@ -107,15 +109,18 @@ export function NewsPanel({ onClose }: NewsPanelProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [page, setPage] = useState(1);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // Client-side cache: key = query string, value = articles array
   const clientCache = useRef<Map<string, NewsArticle[]>>(new Map());
+
+  const totalPages = Math.max(1, Math.ceil(articles.length / PAGE_SIZE));
+  const pagedArticles = articles.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const fetchNews = useCallback(async (r: Region, c: NewsCategory, forceRefresh = false) => {
     const q = buildQuery(r, c);
-    // Use client cache if available and not forcing refresh
     if (!forceRefresh && clientCache.current.has(q)) {
       setArticles(clientCache.current.get(q)!);
+      setPage(1);
       return;
     }
     setIsLoading(true);
@@ -125,6 +130,7 @@ export function NewsPanel({ onClose }: NewsPanelProps) {
       const result = Array.isArray(data) ? data : [];
       clientCache.current.set(q, result);
       setArticles(result);
+      setPage(1);
       setLastUpdated(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch news.');
@@ -140,6 +146,9 @@ export function NewsPanel({ onClose }: NewsPanelProps) {
     timerRef.current = setInterval(() => { void fetchNews(region, category, true); }, AUTO_REFRESH_MS);
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [region, category, fetchNews]);
+
+  // Reset page when filter changes
+  useEffect(() => { setPage(1); }, [region, category]);
 
   return (
     <section className="w-full max-w-5xl mx-auto mt-5 rounded-2xl border border-[#00FF00]/30 bg-[#060905] px-5 py-6 sm:px-8">
@@ -207,11 +216,33 @@ export function NewsPanel({ onClose }: NewsPanelProps) {
         <div className="py-10 text-center text-sm text-slate-400">No news found. Try a different filter.</div>
       )}
       {!isLoading && articles.length > 0 && (
-        <div className="space-y-3">
-          {articles.map((article, idx) => (
-            <NewsCard key={`${article.url}-${idx}`} article={article} />
-          ))}
-        </div>
+        <>
+          <div className="space-y-3">
+            {pagedArticles.map((article, idx) => (
+              <NewsCard key={`${article.url}-${idx}`} article={article} />
+            ))}
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 mt-5">
+              <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}
+                className="p-2 rounded-lg border border-white/15 text-slate-400 hover:border-[#00FF00]/50 hover:text-[#00FF00] disabled:opacity-30 transition-colors">
+                ←
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                <button key={p} type="button" onClick={() => setPage(p)}
+                  className={`w-8 h-8 rounded-lg text-xs font-medium transition-colors ${
+                    p === page ? 'bg-[#00FF00] text-black' : 'border border-white/15 text-slate-400 hover:border-[#00FF00]/50 hover:text-[#00FF00]'
+                  }`}>
+                  {p}
+                </button>
+              ))}
+              <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                className="p-2 rounded-lg border border-white/15 text-slate-400 hover:border-[#00FF00]/50 hover:text-[#00FF00] disabled:opacity-30 transition-colors">
+                →
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

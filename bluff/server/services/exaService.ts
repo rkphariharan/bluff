@@ -215,28 +215,40 @@ export async function searchNewsExa(query: string, numResults = 20): Promise<Exa
     numResults,
     type: 'neural',
     category: 'news',
+    startPublishedDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     contents: { text: { maxCharacters: 800 } },
   };
   if (excludeDomains.length > 0) searchBody.excludeDomains = excludeDomains;
-  // If we have a previous fetch, filter to only articles after that time
-  if (lastFetch > 0) {
-    searchBody.startPublishedDate = new Date(lastFetch).toISOString();
-  }
 
   const data = await exaPost('/search', searchBody) as { results?: Array<Record<string, unknown>> };
   let results = data.results ?? [];
 
-  // Fallback: if India and < 6 results, retry without excludeDomains
-  if (isIndia && results.length < 6) {
-    const fallback = await exaPost('/search', {
+  // If < 6 results with 24h window, widen to 48h
+  if (results.length < 6) {
+    const body48: Record<string, unknown> = {
       query: searchQuery,
       numResults,
       type: 'neural',
       category: 'news',
+      startPublishedDate: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
       contents: { text: { maxCharacters: 800 } },
-      ...(lastFetch > 0 ? { startPublishedDate: new Date(lastFetch).toISOString() } : {}),
+    };
+    if (excludeDomains.length > 0) body48.excludeDomains = excludeDomains;
+    const r2 = await exaPost('/search', body48) as { results?: Array<Record<string, unknown>> };
+    results = r2.results ?? results;
+  }
+
+  // If India and still < 6, retry without domain exclusion
+  if (isIndia && results.length < 6) {
+    const r3 = await exaPost('/search', {
+      query: searchQuery,
+      numResults,
+      type: 'neural',
+      category: 'news',
+      startPublishedDate: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+      contents: { text: { maxCharacters: 800 } },
     }) as { results?: Array<Record<string, unknown>> };
-    results = fallback.results ?? results;
+    results = r3.results ?? results;
   }
 
   const raw: RawArticle[] = results.map((r) => {

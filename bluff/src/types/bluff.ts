@@ -171,6 +171,7 @@ export interface ChatMessage {
   suggestedVertical?: 'ecom' | 'qcom';
   suggestedQueueItems?: QueueProductIntent[];
   isProductRelated?: boolean;
+  newsArticles?: NewsArticle[];
 }
 
 export interface ChatHistorySession {
@@ -220,7 +221,10 @@ export interface ChatAgentResponse {
   autoTriggerDrilldown?: boolean;
   drilldownBrand?: string;
   drilldownCategory?: string;
+  drilldownProductType?: string;
   drilldownVertical?: 'ecom' | 'qcom';
+  newsQuery?: string;
+  newsArticles?: NewsArticle[];
 }
 
 export interface MultimodalSearchResponse {

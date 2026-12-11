@@ -1,6 +1,6 @@
 import { generateStructuredJson } from '../lib/llmClient.ts';
-import { getProductDetailsExa } from './exaService.ts';
-import type { ChatAgentResponse, ComparisonResponse, QueueProductIntent } from '../../src/types/bluff.ts';
+import { getProductDetailsExa, searchNewsExa } from './exaService.ts';
+import type { ChatAgentResponse, ComparisonResponse, NewsArticle, QueueProductIntent } from '../../src/types/bluff.ts';
 
 export interface ChatTurnInput {
   message: string;
@@ -78,8 +78,10 @@ ${input.recentReviews.map((r) => `- ${r.productName}: ${r.rating}/5 — "${r.rev
     autoTriggerDrilldown?: boolean;
     drilldownBrand?: string;
     drilldownCategory?: string;
+    drilldownProductType?: string;
     drilldownVertical?: 'ecom' | 'qcom';
     needsExaFallback?: boolean;
+    newsQuery?: string;
     suggestedQueueItems?: Array<{
       rawText: string;
       normalizedProduct: string;
@@ -119,9 +121,15 @@ SCOPE — you DENY these (isProductRelated: false, 1 polite sentence):
 
 DRILL-DOWN TRIGGER:
 - When user asks about a brand + product type to explore options (e.g. "tell me about Samsung washing machine", "show me Apple iPhone options", "what OnePlus phones are there"):
-  - Set autoTriggerDrilldown: true, drilldownBrand, drilldownCategory, drilldownVertical
+  - Set autoTriggerDrilldown: true, drilldownBrand, drilldownCategory (catalog category like "Electronics" or "Home & Kitchen"), drilldownProductType (specific product type like "Smartphones", "Washing Machines", "Laptops"), drilldownVertical
   - In reply: tell them you're loading the product tiles
   - Do NOT set autoTriggerCompare
+
+NEWS QUERY:
+- When user asks about current events, news, what happened, what did someone say/do recently (e.g. "what did Modi say in Canada today", "latest news about iPhone 17", "what happened with Zomato"):
+  - Set newsQuery to a clean search query for Exa (e.g. "Modi Canada visit", "iPhone 17 launch news", "Zomato latest news")
+  - isProductRelated: true (news about products/companies is relevant)
+  - In reply: tell them you're fetching the latest news
 
 DEEP SPEC FALLBACK:
 - Only set needsExaFallback: true for very specific technical specs you are genuinely uncertain about (e.g. exact RPM of a specific washing machine model, exact battery capacity of a niche product). For common specs of popular products, answer from your own knowledge.
@@ -146,8 +154,10 @@ Return ONLY valid JSON:
   "autoTriggerDrilldown": boolean,
   "drilldownBrand": string,
   "drilldownCategory": string,
+  "drilldownProductType": string,
   "drilldownVertical": "ecom" | "qcom",
   "needsExaFallback": boolean,
+  "newsQuery": string,
   "suggestedQueueItems": [
     {
       "rawText": string,
@@ -225,6 +235,28 @@ Return ONLY valid JSON:
     }
   }
 
+  // News query via Exa
+  let newsArticles: NewsArticle[] | undefined;
+  if (parsed.newsQuery?.trim()) {
+    try {
+      const exaNews = await searchNewsExa(parsed.newsQuery.trim(), 8);
+      newsArticles = exaNews.map((a) => ({
+        title: a.title,
+        url: a.url,
+        publishedDate: a.publishedDate,
+        source: a.source,
+        summary: a.summary,
+        imageUrl: a.imageUrl,
+        sources: a.sources,
+      }));
+      if (newsArticles.length > 0) {
+        finalReply = `${finalReply}\n\nHere's what I found:`;
+      }
+    } catch {
+      // Exa news failed silently
+    }
+  }
+
   return {
     reply: finalReply,
     isProductRelated: parsed.isProductRelated !== false,
@@ -245,9 +277,12 @@ Return ONLY valid JSON:
     autoTriggerDrilldown: Boolean(parsed.autoTriggerDrilldown && parsed.drilldownBrand),
     drilldownBrand: parsed.drilldownBrand?.trim() || undefined,
     drilldownCategory: parsed.drilldownCategory?.trim() || undefined,
+    drilldownProductType: parsed.drilldownProductType?.trim() || undefined,
     drilldownVertical:
       parsed.drilldownVertical === 'qcom' || parsed.drilldownVertical === 'ecom'
         ? parsed.drilldownVertical
         : undefined,
+    newsQuery: parsed.newsQuery?.trim() || undefined,
+    newsArticles,
   };
 }

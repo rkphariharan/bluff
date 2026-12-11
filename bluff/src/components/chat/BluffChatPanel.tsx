@@ -63,7 +63,7 @@ interface BluffChatPanelProps {
   onLoadQueueItems?: (items: QueueProductIntent[]) => Promise<void> | void;
   requireLogin?: boolean;
   onLoginRequired?: () => void;
-  onTriggerDrilldown?: (brand: string, category: string, vertical: 'ecom' | 'qcom') => void;
+  onTriggerDrilldown?: (brand: string, category: string, vertical: 'ecom' | 'qcom', productType?: string) => void;
   lastHealthEval?: {
     overallScorePct: number;
     pillars: { air: number; water: number; food: number; sleep: number };
@@ -247,6 +247,7 @@ export function BluffChatPanel({
         suggestedProducts: response.suggestedProducts,
         suggestedVertical: response.suggestedVertical,
         suggestedQueueItems: response.suggestedQueueItems,
+        newsArticles: response.newsArticles,
       };
       const updatedMessages = [...nextHistory, assistantMsg];
       setMessages(updatedMessages);
@@ -261,7 +262,12 @@ export function BluffChatPanel({
       // Drill-down: minimize chat (don't close) so user can come back
       if (response.autoTriggerDrilldown && response.drilldownBrand && onTriggerDrilldown) {
         setIsOpen(false); // minimizes to button, session is preserved in localStorage
-        onTriggerDrilldown(response.drilldownBrand, response.drilldownCategory ?? 'Electronics', response.drilldownVertical ?? 'ecom');
+        onTriggerDrilldown(
+          response.drilldownBrand,
+          response.drilldownCategory ?? 'Electronics',
+          response.drilldownVertical ?? 'ecom',
+          response.drilldownProductType
+        );
         return;
       }
 
@@ -398,6 +404,18 @@ export function BluffChatPanel({
                       <span>View prices: {msg.suggestedSearchQuery}</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </button>
+                  )}
+                  {msg.role === 'assistant' && msg.newsArticles && msg.newsArticles.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {msg.newsArticles.slice(0, 4).map((article, i) => (
+                        <a key={`${article.url}-${i}`} href={article.url} target="_blank" rel="noopener noreferrer"
+                          className="block rounded-lg border border-white/10 bg-[#060905] px-3 py-2 hover:border-[#00FF00]/40 transition-colors">
+                          <p className="text-xs font-medium text-slate-100 line-clamp-2">{article.title}</p>
+                          <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{article.summary}</p>
+                          <p className="text-[11px] text-[#00FF00]/70 mt-1">{article.source}</p>
+                        </a>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>

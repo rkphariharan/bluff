@@ -120,7 +120,7 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     syncDrilldownTokensFromIntent(analysis);
   }, [syncDrilldownTokensFromIntent]);
 
-  const triggerDrilldownFromChat = useCallback((brand: string, category: string, vertical: 'ecom' | 'qcom') => {
+  const triggerDrilldownFromChat = useCallback((brand: string, category: string, vertical: 'ecom' | 'qcom', productTypeHint?: string) => {
     setErrorMessage(null);
     setSearchNotice(null);
     setComparison(null);
@@ -129,24 +129,29 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     setIsDrilldownCollapsed(false);
     setActiveVertical(vertical);
     const list = vertical === 'qcom' ? QCOM_CATEGORIES : ECOM_CATEGORIES;
+    // Find catalog category (e.g. "Electronics", "Home & Kitchen")
     const catMatch = list.find(
       (c) => c.label.toLowerCase().includes(category.toLowerCase()) ||
              category.toLowerCase().includes(c.label.toLowerCase())
     );
     if (catMatch) {
       setSelectedCategory(catMatch);
-      // Check if brand exists in this category
       const brandMatch = (catMatch.brands ?? catMatch.subItems ?? []).find(
         (b) => b.toLowerCase() === brand.toLowerCase()
       );
-      if (brandMatch) {
-        setSelectedBrand(brandMatch);
-        // Auto-select product type if only one exists for this brand
-        const types = getProductTypesForBrand(catMatch.label, brandMatch);
-        if (types.length === 1) setSelectedProductType(types[0]);
-        else setSelectedProductType(null);
+      const resolvedBrand = brandMatch ?? brand;
+      setSelectedBrand(resolvedBrand);
+      // Auto-select product type if hint provided or only one exists
+      const types = getProductTypesForBrand(catMatch.label, resolvedBrand);
+      if (productTypeHint) {
+        const ptMatch = types.find(
+          (t) => t.label.toLowerCase().includes(productTypeHint.toLowerCase()) ||
+                 productTypeHint.toLowerCase().includes(t.label.toLowerCase())
+        );
+        setSelectedProductType(ptMatch ?? (types.length === 1 ? types[0] : null));
+      } else if (types.length === 1) {
+        setSelectedProductType(types[0]);
       } else {
-        setSelectedBrand(brand); // set even if not in catalog, DynamicModelStep will handle
         setSelectedProductType(null);
       }
     } else {
