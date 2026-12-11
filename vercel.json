@@ -1,9 +1,16 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/chat/index.ts": { "maxDuration": 30 },
+    "api/intent/analyze.ts": { "maxDuration": 30 },
+    "api/search/compare.ts": { "maxDuration": 30 },
+    "api/search/multimodal.ts": { "maxDuration": 30 },
+    "api/news/search.ts": { "maxDuration": 30 },
+    "api/health-keeper/evaluate.ts": { "maxDuration": 30 }
+  },
   "rewrites": [
-    { "source": "/api/auth/signup", "destination": "/api/auth/signup" },
-    { "source": "/api/auth/login", "destination": "/api/auth/login" },
+    { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
