@@ -2,12 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/chat/index.ts": { "maxDuration": 30 },
-    "api/intent/analyze.ts": { "maxDuration": 30 },
-    "api/search/compare.ts": { "maxDuration": 30 },
-    "api/search/multimodal.ts": { "maxDuration": 30 },
-    "api/news/search.ts": { "maxDuration": 30 },
-    "api/health-keeper/evaluate.ts": { "maxDuration": 30 }
+    "api/**/*.ts": { "maxDuration": 30, "includeFiles": "bluff/server/**" }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },

@@ -1,4 +1,3 @@
-import { Type } from '@google/genai';
 import { generateStructuredJson } from '../lib/llmClient.ts';
 import type { IntentAnalysisResponse, IntentSlot, QueueProductIntent } from '../../src/types/bluff.ts';
 
@@ -144,52 +143,7 @@ Return ONLY valid JSON with keys:
   "composedQuery": string
 }`,
     userContent: contextLines,
-    geminiSchema: {
-      type: Type.OBJECT,
-      properties: {
-        queryMode: { type: Type.STRING, enum: ['search', 'chat'] },
-        chatPrompt: { type: Type.STRING },
-        normalizedProduct: { type: Type.STRING },
-        detectedVertical: { type: Type.STRING, enum: ['ecom', 'qcom'] },
-        detectedCategory: { type: Type.STRING },
-        detectedBrand: { type: Type.STRING },
-        comparisonProducts: { type: Type.ARRAY, items: { type: Type.STRING } },
-        filledAttributes: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: { key: { type: Type.STRING }, value: { type: Type.STRING } },
-            required: ['key', 'value'],
-          },
-        },
-        missingSlots: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              key: { type: Type.STRING },
-              label: { type: Type.STRING },
-              prompt: { type: Type.STRING },
-              options: { type: Type.ARRAY, items: { type: Type.STRING } },
-              required: { type: Type.BOOLEAN },
-            },
-            required: ['key', 'label', 'prompt', 'options', 'required'],
-          },
-        },
-        readyToSearch: { type: Type.BOOLEAN },
-        composedQuery: { type: Type.STRING },
-      },
-      required: [
-        'queryMode',
-        'normalizedProduct',
-        'detectedVertical',
-        'detectedCategory',
-        'filledAttributes',
-        'missingSlots',
-        'readyToSearch',
-        'composedQuery',
-      ],
-    },
+
   });
 
   const filledMap: Record<string, string> = {};

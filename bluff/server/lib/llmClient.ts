@@ -1,6 +1,3 @@
-import { ThinkingLevel } from '@google/genai';
-import { readGeminiApiKey, runWithGeminiClient } from './geminiClient.ts';
-
 export type LlmContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } };
@@ -10,29 +7,19 @@ export interface StructuredLlmRequest {
   userContent: string | LlmContentPart[];
   temperature?: number;
   maxTokens?: number;
-  geminiSchema?: unknown;
   audioInline?: { data: string; mimeType: string };
 }
 
 export function readAzureOpenAiConfig(): { endpoint: string; apiKey: string; deployment: string } | null {
-  const endpoint = (process.env.AZURE_OPENAI_ENDPOINT ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
-  const apiKey = (process.env.AZURE_OPENAI_API_KEY ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
-  const deployment = (process.env.AZURE_OPENAI_DEPLOYMENT ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
+  const endpoint = (process.env.AZURE_OPENAI_ENDPOINT ?? '').trim().replace(/^['\"]|['\"]$/g, '').trim();
+  const apiKey = (process.env.AZURE_OPENAI_API_KEY ?? '').trim().replace(/^['\"]|['\"]$/g, '').trim();
+  const deployment = (process.env.AZURE_OPENAI_DEPLOYMENT ?? '').trim().replace(/^['\"]|['\"]$/g, '').trim();
   if (!endpoint || !apiKey || !deployment) return null;
   return { endpoint, apiKey, deployment };
 }
 
 export function isAzureOpenAiConfigured(): boolean {
   return readAzureOpenAiConfig() !== null;
-}
-
-export function isGeminiConfigured(): boolean {
-  try {
-    readGeminiApiKey();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function extractJsonFromLlmText<T>(rawText: string): T {
@@ -57,9 +44,9 @@ export function extractJsonFromLlmText<T>(rawText: string): T {
   }
 }
 
-async function callAzureOpenAi(req: StructuredLlmRequest): Promise<string> {
+export async function generateStructuredJson<T>(req: StructuredLlmRequest): Promise<T> {
   const config = readAzureOpenAiConfig();
-  if (!config) throw new Error('Azure OpenAI is not configured.');
+  if (!config) throw new Error('Azure OpenAI is not configured. Set AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, and AZURE_OPENAI_DEPLOYMENT.');
 
   const userContentText = Array.isArray(req.userContent)
     ? req.userContent
@@ -113,88 +100,6 @@ async function callAzureOpenAi(req: StructuredLlmRequest): Promise<string> {
   if (typeof content !== 'string' || !content.trim()) {
     throw new Error('Azure OpenAI returned empty content.');
   }
-  return content.trim();
-}
 
-async function callGeminiFallback(req: StructuredLlmRequest): Promise<string> {
-  const buildConfig = (useLite: boolean) => ({
-    ...(useLite ? {} : { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }),
-    systemInstruction: req.systemInstruction,
-    responseMimeType: 'application/json',
-    ...(req.geminiSchema ? { responseSchema: req.geminiSchema } : {}),
-  });
-
-  let contents: unknown;
-  if (req.audioInline) {
-    contents = [
-      {
-        inlineData: {
-          mimeType: req.audioInline.mimeType,
-          data: req.audioInline.data,
-        },
-      },
-      typeof req.userContent === 'string'
-        ? req.userContent
-        : req.userContent.map((p) => (p.type === 'text' ? p.text : '')).join('\n'),
-    ];
-  } else if (Array.isArray(req.userContent)) {
-    contents = req.userContent.map((part) => {
-      if (part.type === 'text') return part.text;
-      const match = part.image_url.url.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
-        return { inlineData: { mimeType: match[1], data: match[2] } };
-      }
-      return part.image_url.url;
-    });
-  } else {
-    contents = req.userContent;
-  }
-
-  const exec = (model: string, lite: boolean) =>
-    runWithGeminiClient((ai) =>
-      ai.models.generateContent({
-        model,
-        contents: contents as never,
-        config: buildConfig(lite) as never,
-      })
-    );
-
-  let response;
-  try {
-    response = await exec('gemini-4-hydrogen', false);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const isOverload =
-      msg.includes('503') || msg.includes('UNAVAILABLE') || msg.toLowerCase().includes('high demand');
-    if (!isOverload) throw err;
-    response = await exec('gemini-3.1-flash-lite', true);
-  }
-
-  return (response.text ?? '{}').trim();
-}
-
-export async function generateStructuredJson<T>(req: StructuredLlmRequest): Promise<T> {
-  // Azure OpenAI — primary (skip for audio, which needs Gemini multimodal)
-  if (isAzureOpenAiConfigured() && !req.audioInline) {
-    try {
-      const text = await callAzureOpenAi(req);
-      return extractJsonFromLlmText<T>(text);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const lower = msg.toLowerCase();
-      // Only fall through to Gemini on transient errors
-      if (!lower.includes('rate limit') && !lower.includes('429') && !lower.includes('503') && !lower.includes('unavailable')) {
-        throw err;
-      }
-      console.warn('Azure OpenAI transient error, falling back to Gemini:', msg);
-    }
-  }
-
-  // Gemini — fallback (also primary for audio/multimodal)
-  if (isGeminiConfigured()) {
-    const text = await callGeminiFallback(req);
-    return extractJsonFromLlmText<T>(text);
-  }
-
-  throw new Error('No LLM configured. Set AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, and AZURE_OPENAI_DEPLOYMENT in environment variables.');
+  return extractJsonFromLlmText<T>(content.trim());
 }

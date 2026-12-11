@@ -1,4 +1,3 @@
-import { Type } from '@google/genai';
 import { generateStructuredJson } from '../lib/llmClient.ts';
 import type { ChatAgentResponse, ComparisonResponse, QueueProductIntent } from '../../src/types/bluff.ts';
 
@@ -113,18 +112,7 @@ Return ONLY valid JSON:
 }`,
     userContent: userContext,
     maxTokens: 2000,
-    geminiSchema: {
-      type: Type.OBJECT,
-      properties: {
-        reply: { type: Type.STRING },
-        isProductRelated: { type: Type.BOOLEAN },
-        suggestedSearchQuery: { type: Type.STRING },
-        suggestedProducts: { type: Type.ARRAY, items: { type: Type.STRING } },
-        suggestedVertical: { type: Type.STRING, enum: ['ecom', 'qcom'] },
-        autoTriggerCompare: { type: Type.BOOLEAN },
-      },
-      required: ['reply', 'isProductRelated'],
-    },
+
   });
 
   const cleanProducts = Array.isArray(parsed.suggestedProducts)

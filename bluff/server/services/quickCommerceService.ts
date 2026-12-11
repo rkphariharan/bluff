@@ -1,4 +1,3 @@
-import { Type } from '@google/genai';
 import { generateStructuredJson } from '../lib/llmClient.ts';
 import type {
   ComparisonResponse,
@@ -297,24 +296,7 @@ CRITICAL JUNK FILTERING RULES:
 
 Return ONLY valid JSON: { "items": [{ "id": string, "keep": boolean, "variantLabel": string }] }`,
       userContent: prompt,
-      geminiSchema: {
-        type: Type.OBJECT,
-        properties: {
-          items: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.STRING },
-                keep: { type: Type.BOOLEAN },
-                variantLabel: { type: Type.STRING },
-              },
-              required: ['id', 'keep'],
-            },
-          },
-        },
-        required: ['items'],
-      },
+
     });
 
     for (const row of parsed.items ?? []) {
@@ -523,7 +505,7 @@ export async function compareViaQuickCommerceApi(
         : `Live comparison across platforms for PIN ${input.pincode}.`,
     offers,
     sources: [],
-    disclaimer: `Live prices, photos & available colors fetched for pincode ${input.pincode} via QuickCommerceAPI and verified with Gemini.`,
+    disclaimer: `Live prices, photos & available colors fetched for pincode ${input.pincode} via QuickCommerceAPI.`,
   };
 }
 
@@ -552,6 +534,6 @@ export async function compareMultipleViaQuickCommerceApi(
     offers: combinedOffers,
     productGroups,
     sources: [],
-    disclaimer: `Live multi-product prices & available variants fetched for pincode ${baseInput.pincode} via QuickCommerceAPI and verified with Gemini.`,
+    disclaimer: `Live multi-product prices & available variants fetched for pincode ${baseInput.pincode} via QuickCommerceAPI.`,
   };
 }

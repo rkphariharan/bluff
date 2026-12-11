@@ -1,5 +1,4 @@
-import { ThinkingLevel } from '@google/genai';
-import { runWithGeminiClient } from '../lib/geminiClient.ts';
+import { generateStructuredJson } from '../lib/llmClient.ts';
 import type { ComparisonResponse, GroundedSourceLink, PlatformOffer } from '../../src/types/bluff.ts';
 
 export interface ComparePricesInput {
@@ -9,19 +8,6 @@ export interface ComparePricesInput {
   brand?: string;
   attributes?: Record<string, string>;
   pincode?: string;
-}
-
-function extractJsonObject(text: string): Record<string, unknown> | null {
-  const fenced = text.match(/```json\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1] : text;
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) return null;
-  try {
-    return JSON.parse(candidate.slice(start, end + 1)) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 export async function comparePlatformPrices(
@@ -39,65 +25,57 @@ export async function comparePlatformPrices(
           .join(', ')}`
       : '';
 
-  const prompt = `Search public Indian product listings for:
-Product query: "${input.query}"
-Vertical: ${input.vertical === 'qcom' ? 'Quick Commerce (India)' : 'E-commerce (India)'}
-${input.pincode ? `Target delivery pincode: ${input.pincode}` : ''}
+  const parsed = await generateStructuredJson<{
+    summary?: string;
+    offers?: Array<{
+      platform: string;
+      productTitle: string;
+      priceInr: number | null;
+      priceDisplay: string;
+      rating: string | null;
+      eta: string;
+      offerNote: string;
+      url: string;
+      availabilityNote: string;
+      isBestDeal: boolean;
+    }>;
+  }>({
+    systemInstruction: `You are a knowledgeable Indian e-commerce price comparison assistant.
+Based on your training knowledge of Indian platform pricing, provide realistic estimated prices for the product across the relevant platforms.
+Be honest — if you are not confident about a price, set priceInr to null and priceDisplay to "Check live".
+Return ONLY valid JSON with keys: summary (string), offers (array).`,
+    userContent: `Product: "${input.query}"
+Vertical: ${input.vertical === 'qcom' ? 'Quick Commerce' : 'E-commerce'} (India)
+${input.pincode ? `Pincode: ${input.pincode}` : ''}
 ${input.category ? `Category: ${input.category}` : ''}
 ${input.brand ? `Brand: ${input.brand}` : ''}
 ${attributeSummary}
+Platforms to check: ${targetPlatforms}
 
-Find current publicly listed INR prices, ratings, typical delivery ETAs, offers, and product URLs across relevant Indian platforms among: ${targetPlatforms}.
-Only report platforms and prices found in public search results. If an exact variant price is unavailable for a platform, omit it or mark priceInr as null and state "Check live on platform".
-
-Return ONLY valid JSON inside a \`\`\`json code block with this shape:
+Return JSON:
 {
-  "summary": "Short 1-2 sentence summary of the best public deal found",
+  "summary": "1-2 sentence best deal summary",
   "offers": [
     {
       "platform": "Flipkart",
-      "productTitle": "Exact matched product title",
+      "productTitle": "exact product title",
       "priceInr": 79999,
       "priceDisplay": "₹79,999",
       "rating": "4.6",
       "eta": "1-2 days",
-      "offerNote": "Bank / card offer if publicly listed, else —",
-      "url": "https://...",
-      "availabilityNote": "Public listing / Verify pin-code stock",
+      "offerNote": "bank offer or —",
+      "url": "https://www.flipkart.com/search?q=${encodeURIComponent(input.query)}",
+      "availabilityNote": "Estimated · Verify on platform",
       "isBestDeal": true
     }
   ]
-}`;
+}`,
+    maxTokens: 1400,
+  });
 
-  const response = await runWithGeminiClient((ai) =>
-    ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        tools: [{ googleSearch: {} }],
-      },
-    })
-  );
-
-  const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-  const sources: GroundedSourceLink[] = [];
-  const seenUris = new Set<string>();
-
-  for (const chunk of chunks) {
-    const uri = chunk.web?.uri;
-    const title = chunk.web?.title || uri;
-    if (uri && !seenUris.has(uri)) {
-      seenUris.add(uri);
-      sources.push({ title: title ?? uri, uri });
-    }
-  }
-
-  const parsed = extractJsonObject(response.text ?? '');
   const rawOffers = Array.isArray(parsed?.offers) ? parsed.offers : [];
 
-  const offers: PlatformOffer[] = rawOffers.map((item) => {
-    const row = item as Record<string, unknown>;
+  const offers: PlatformOffer[] = rawOffers.map((row) => {
     const numericPrice = typeof row.priceInr === 'number' ? row.priceInr : null;
     return {
       platform: String(row.platform ?? 'Platform'),
@@ -107,17 +85,10 @@ Return ONLY valid JSON inside a \`\`\`json code block with this shape:
         row.priceDisplay ?? (numericPrice !== null ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Check live')
       ),
       rating: row.rating ? String(row.rating) : null,
-      eta: String(row.eta ?? (input.vertical === 'qcom' ? '10–25 mins (pin-dependent)' : '2–4 days')),
+      eta: String(row.eta ?? (input.vertical === 'qcom' ? '10–25 mins' : '2–4 days')),
       offerNote: String(row.offerNote ?? '—'),
-      url: String(
-        row.url ??
-          sources[0]?.uri ??
-          `https://www.google.com/search?q=${encodeURIComponent(input.query + ' ' + String(row.platform ?? ''))}`
-      ),
-      availabilityNote: String(
-        row.availabilityNote ??
-          (input.vertical === 'qcom' ? 'Public listed price · Verify pin code' : 'Public listing')
-      ),
+      url: String(row.url ?? `https://www.google.com/search?q=${encodeURIComponent(input.query + ' ' + String(row.platform ?? ''))}`),
+      availabilityNote: String(row.availabilityNote ?? 'Estimated · Verify on platform'),
       isBestDeal: Boolean(row.isBestDeal),
     };
   });
@@ -133,20 +104,24 @@ Return ONLY valid JSON inside a \`\`\`json code block with this shape:
     offers[0].isBestDeal = true;
   }
 
+  const sources: GroundedSourceLink[] = offers
+    .filter((o) => o.url)
+    .map((o) => ({ title: `${o.platform} — ${o.productTitle}`, uri: o.url }));
+
   return {
     query: input.query,
     vertical: input.vertical,
     pincode: input.pincode,
-    provider: 'gemini_grounding',
+    provider: 'azure_openai',
     summary:
       typeof parsed?.summary === 'string' && parsed.summary.trim()
         ? parsed.summary
-        : 'Publicly indexed listings gathered via Google Search Grounding.',
+        : 'Price estimates based on AI knowledge. Verify live on each platform.',
     offers,
     sources,
     disclaimer:
       input.vertical === 'qcom'
-        ? 'Quick-commerce prices reflect publicly indexed city listings; final stock & instant fees depend on your delivery pin code.'
-        : 'Prices reflect publicly indexed merchant pages; confirm bank discounts and stock on checkout.',
+        ? 'Prices are AI estimates based on training data. Verify live stock and instant delivery fees on each platform.'
+        : 'Prices are AI estimates based on training data. Confirm current pricing and bank discounts on checkout.',
   };
 }

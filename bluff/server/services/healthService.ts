@@ -1,4 +1,3 @@
-import { Type } from '@google/genai';
 import { generateStructuredJson } from '../lib/llmClient.ts';
 import type {
   HealthKeeperBasicInput,
@@ -158,16 +157,7 @@ STRICT RULES:
           sleep: sleepScore,
         },
       }),
-      geminiSchema: {
-        type: Type.OBJECT,
-        properties: {
-          foodAdjustment: { type: Type.NUMBER },
-          screenBalanceNote: { type: Type.STRING },
-          summary: { type: Type.STRING },
-          suggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
-        },
-        required: ['foodAdjustment', 'screenBalanceNote', 'summary', 'suggestions'],
-      },
+
     });
 
     if (typeof llm.foodAdjustment === 'number' && Number.isFinite(llm.foodAdjustment)) {

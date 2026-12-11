@@ -1,4 +1,3 @@
-import { Type } from '@google/genai';
 import { generateStructuredJson } from '../lib/llmClient.ts';
 import type { MultimodalSearchResponse } from '../../src/types/bluff.ts';
 
@@ -40,15 +39,6 @@ Rules:
           image_url: { url: input.imageDataUrl },
         },
       ],
-      geminiSchema: {
-        type: Type.OBJECT,
-        properties: {
-          recognizedText: { type: Type.STRING },
-          vertical: { type: Type.STRING, enum: ['ecom', 'qcom'] },
-          confidenceNote: { type: Type.STRING },
-        },
-        required: ['recognizedText', 'vertical'],
-      },
     });
 
     const recognizedText = parsed.recognizedText?.trim();
@@ -79,15 +69,6 @@ Return ONLY JSON: { "recognizedText": string, "vertical": "ecom" | "qcom", "conf
       audioInline: {
         data: input.audioBase64,
         mimeType: input.audioMimeType,
-      },
-      geminiSchema: {
-        type: Type.OBJECT,
-        properties: {
-          recognizedText: { type: Type.STRING },
-          vertical: { type: Type.STRING, enum: ['ecom', 'qcom'] },
-          confidenceNote: { type: Type.STRING },
-        },
-        required: ['recognizedText', 'vertical'],
       },
     });
 
