@@ -206,8 +206,16 @@ export function PlatformOffersTable({ offers, query = '', vertical = 'ecom' }: {
 
 // Cross-product spec comparison table (Table 2)
 function CrossProductTable({ basket }: { basket: BasketItem[] }) {
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(basket.map((b) => b.id)));
   const loaded = basket.filter((b) => b.comparison);
-  if (loaded.length < 2) return (
+
+  const toggle = (id: string) => setExpandedIds((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  if (loaded.length === 0) return (
     <div className="py-6 text-center text-sm text-slate-400">
       {basket.some((b) => b.isLoading) ? (
         <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin text-[#00FF00]" /> Fetching prices...</span>
@@ -216,37 +224,90 @@ function CrossProductTable({ basket }: { basket: BasketItem[] }) {
   );
 
   return (
-    <div className="space-y-6">
-      {/* Best price summary cards */}
-      <div className={`grid gap-3 ${loaded.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-        {loaded.map((b) => {
-          const best = b.comparison!.offers.find((o) => o.isBestDeal) ?? b.comparison!.offers[0];
-          return (
-            <div key={b.id} className="rounded-xl border border-[#00FF00]/30 bg-black p-4">
-              <p className="text-[11px] uppercase tracking-wider text-[#00FF00] font-semibold mb-1">Product</p>
-              <p className="text-sm font-semibold text-slate-100 truncate">{b.query}</p>
-              {best && (
-                <>
-                  <p className="text-xs text-slate-400 mt-1">Best: <span className="text-slate-200">{best.platform}</span></p>
-                  <p className="text-lg font-bold text-[#00FF00] font-mono mt-0.5">{best.priceDisplay}</p>
-                  <p className="text-[11px] text-slate-500">{best.eta} · {best.availabilityNote}</p>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
+    <div className="space-y-3">
+      {basket.map((b) => {
+        const best = b.comparison?.offers.find((o) => o.isBestDeal) ?? b.comparison?.offers[0];
+        const isExpanded = expandedIds.has(b.id);
+        return (
+          <div key={b.id} className="rounded-xl border border-[#00FF00]/25 bg-black/70 overflow-hidden">
+            {/* Tile header — always visible, tap to expand/collapse */}
+            <button type="button" onClick={() => toggle(b.id)}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="p-1.5 rounded-lg border border-white/10 bg-black text-[#00FF00] shrink-0">
+                  {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-100 truncate">{b.query}</p>
+                  {b.isLoading && (
+                    <span className="text-xs text-[#00FF00] inline-flex items-center gap-1">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Fetching...
+                    </span>
+                  )}
+                  {best && !b.isLoading && (
+                    <p className="text-xs text-slate-400">
+                      Best: <span className="text-[#00FF00] font-medium">{best.platform} {best.priceDisplay}</span>
+                      <span className="ml-2 text-slate-500">· {b.comparison!.offers.length} platforms</span>
+                    </p>
+                  )}
+                  {!best && !b.isLoading && b.comparison && (
+                    <p className="text-xs text-slate-500">No verified listings found</p>
+                  )}
+                </div>
+              </div>
+              <span className="text-xs text-slate-500 shrink-0">{isExpanded ? 'Minimize' : 'Expand'}</span>
+            </button>
 
-      {/* Per-product platform tables */}
-      {loaded.map((b, idx) => (
-        <div key={b.id} className="rounded-xl border border-white/10 bg-black/40 p-4">
-          <h3 className="text-sm font-semibold text-[#00FF00] mb-1">
-            Product {idx + 1}: {b.query}
-          </h3>
-          <p className="text-xs text-slate-400 mb-2">{b.comparison!.summary}</p>
-          <PlatformOffersTable offers={b.comparison!.offers} query={b.query} vertical={b.vertical} />
-        </div>
-      ))}
+            {isExpanded && b.comparison && (
+              <div className="px-4 pb-4 pt-1 border-t border-white/10">
+                <p className="text-xs text-slate-400 mb-2">{b.comparison.summary}</p>
+                <PlatformOffersTable offers={b.comparison.offers} query={b.query} vertical={b.vertical} />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// Collapsible product groups for multi-product single-vertical comparison
+function CollapsibleProductGroups({ groups, vertical }: { groups: import('../../types/bluff').ProductComparisonGroup[]; vertical: string }) {
+  const [expandedIdx, setExpandedIdx] = useState<Set<number>>(() => new Set(groups.map((_, i) => i)));
+  const toggle = (idx: number) => setExpandedIdx((prev) => {
+    const next = new Set(prev);
+    if (next.has(idx)) next.delete(idx); else next.add(idx);
+    return next;
+  });
+  return (
+    <div className="mt-5 space-y-3">
+      {groups.map((group, idx) => {
+        const best = group.offers.find((o) => o.isBestDeal) ?? group.offers[0];
+        const isExpanded = expandedIdx.has(idx);
+        return (
+          <div key={`${group.productName}-${idx}`} className="rounded-xl border border-[#00FF00]/25 bg-black/70 overflow-hidden">
+            <button type="button" onClick={() => toggle(idx)}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="p-1.5 rounded-lg border border-white/10 bg-black text-[#00FF00] shrink-0">
+                  {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-100 truncate">{group.productName}</p>
+                  {best && <p className="text-xs text-slate-400">Best: <span className="text-[#00FF00] font-medium">{best.platform} {best.priceDisplay}</span></p>}
+                </div>
+              </div>
+              <span className="text-xs text-slate-500 shrink-0">{isExpanded ? 'Minimize' : 'Expand'}</span>
+            </button>
+            {isExpanded && (
+              <div className="px-4 pb-4 pt-1 border-t border-white/10">
+                <p className="text-xs text-slate-400 mb-2">{group.summary}</p>
+                <PlatformOffersTable offers={group.offers} query={group.productName} vertical={vertical} />
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -319,27 +380,7 @@ export function ComparisonTable({ comparison, isLoading, onClose, basket = [] }:
       </div>
 
       {isMultiProduct && groups ? (
-        <div className="mt-5 space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {groups.map((group, idx) => {
-              const best = group.offers.find((o) => o.isBestDeal) ?? group.offers[0];
-              return (
-                <div key={`${group.productName}-${idx}`} className="rounded-xl border border-[#00FF00]/25 bg-black p-4">
-                  <div className="text-[11px] uppercase tracking-wider text-[#00FF00] font-semibold">Product {idx + 1}</div>
-                  <div className="text-sm font-semibold text-slate-100 mt-1 truncate">{group.productName}</div>
-                  <div className="text-xs text-slate-400 mt-1">{best ? `Best: ${best.platform} · ${best.priceDisplay}` : 'No verified match'}</div>
-                </div>
-              );
-            })}
-          </div>
-          {groups.map((group, idx) => (
-            <div key={`${group.productName}-section-${idx}`} className="rounded-xl border border-white/10 bg-black/40 p-4">
-              <h3 className="text-sm font-semibold text-[#00FF00] mb-1">Product {idx + 1}: {group.productName}</h3>
-              <p className="text-xs text-slate-400 mb-2">{group.summary}</p>
-              <PlatformOffersTable offers={group.offers} query={group.productName} vertical={comparison.vertical} />
-            </div>
-          ))}
-        </div>
+        <CollapsibleProductGroups groups={groups} vertical={comparison.vertical} />
       ) : (
         <PlatformOffersTable offers={comparison.offers} query={comparison.query} vertical={comparison.vertical} />
       )}

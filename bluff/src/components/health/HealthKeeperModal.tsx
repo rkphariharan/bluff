@@ -103,9 +103,16 @@ function getScoreBgColor(score: number): string {
 interface HealthKeeperModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onEvalComplete?: (eval_: {
+    overallScorePct: number;
+    pillars: { air: number; water: number; food: number; sleep: number };
+    summary: string;
+    suggestions: string[];
+    screenBalanceNote: string;
+  }) => void;
 }
 
-export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
+export function HealthKeeperModal({ isOpen, onClose, onEvalComplete }: HealthKeeperModalProps) {
   const [entries, setEntries] = useState<HealthEntry[]>([]);
   const [activeTab, setActiveTab] = useState<'log' | 'trends'>('log');
   const [showAddForm, setShowAddForm] = useState(true);
@@ -173,6 +180,27 @@ export function HealthKeeperModal({ isOpen, onClose }: HealthKeeperModalProps) {
     day: 'numeric', 
     month: 'short' 
   });
+
+  // Bubble up eval to App whenever score changes
+  useEffect(() => {
+    if (entries.length > 0 && onEvalComplete) {
+      const waterTotal = entries.filter(e => e.type === 'water').reduce((s, e) => s + parseInt(e.value || '0'), 0);
+      const sleepTotal = entries.filter(e => e.type === 'sleep').reduce((s, e) => s + parseFloat(e.value || '0'), 0);
+      const foodEntries = entries.filter(e => e.type === 'food');
+      onEvalComplete({
+        overallScorePct: dailyScore,
+        pillars: {
+          air: 70,
+          water: Math.min(100, Math.round((waterTotal / 2000) * 100)),
+          food: Math.min(100, foodEntries.filter(f => f.details?.type === 'home').length * 33),
+          sleep: Math.min(100, Math.round((sleepTotal / 8) * 100)),
+        },
+        summary: `Today's health score is ${dailyScore}/100.`,
+        suggestions: dailyScore < 50 ? ['Drink more water', 'Get 7-8 hours of sleep', 'Eat home-cooked meals'] : ['Keep it up!'],
+        screenBalanceNote: entries.filter(e => e.type === 'screen').length > 0 ? 'Screen time logged today.' : 'No screen time logged.',
+      });
+    }
+  }, [dailyScore, entries, onEvalComplete]);
 
   const addEntry = () => {
     // Create timestamp with current date and time

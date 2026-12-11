@@ -1,4 +1,6 @@
-import { ArrowLeft, CheckSquare, Plus, Search, SkipForward, Square } from 'lucide-react';
+import { ArrowLeft, CheckSquare, Loader2, Plus, Search, SkipForward, Square } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { fetchModelsApi } from '../../services/api';
 import { VERTICALS } from '../../data/catalogTree';
 import type {
   BasketItem,
@@ -42,6 +44,115 @@ interface CategoryDrilldownPanelProps {
   onRemoveFromBasket: (id: string) => void;
   onRunCrossProductComparison: () => void;
   onJumpToBrandLevel: () => void;
+}
+
+// Dynamic model step — fetches models from LLM on mount
+function DynamicModelStep({
+  brand,
+  productType,
+  vertical,
+  category,
+  compareMode,
+  basket,
+  onSelectModel,
+  onAddToBasket,
+  onJumpToBrandLevel,
+  onFocusSearchStrip,
+  HeaderBar,
+  BasketBar,
+  isMultiSelect,
+}: {
+  brand: string;
+  productType: ProductTypeNode;
+  vertical: 'ecom' | 'qcom';
+  category: CategoryNode;
+  compareMode: CompareMode;
+  basket: BasketItem[];
+  onSelectModel: (m: ProductModelNode) => void;
+  onAddToBasket: (item: Omit<BasketItem, 'id'>) => void;
+  onJumpToBrandLevel: () => void;
+  onFocusSearchStrip: (notice: string) => void;
+  HeaderBar: React.ReactNode;
+  BasketBar: React.ReactNode;
+  isMultiSelect: boolean;
+}) {
+  const [models, setModels] = useState<ProductModelNode[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await fetchModelsApi(brand, productType.label, vertical) as Array<{ id: string; label: string; variants: string[]; variantPrompt: string }>;
+      setModels(data.map((m) => ({ id: m.id, label: m.label, variants: m.variants, variantPrompt: m.variantPrompt })));
+    } catch {
+      setError('Could not load models. Type in the search bar above.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [brand, productType.label, vertical]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  return (
+    <>
+      <section className="w-full max-w-5xl mx-auto mt-5 rounded-2xl border border-[#00FF00]/25 bg-[#060905] px-6 py-6 sm:px-8">
+        {HeaderBar}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <p className="text-xs sm:text-sm text-slate-300">
+            {brand} {productType.label}
+            {isMultiSelect && <span className="ml-2 text-[#00FF00] font-medium">· Multi-select ON — tap to add to basket</span>}
+          </p>
+          {isMultiSelect && basket.length > 0 && (
+            <button type="button" onClick={onJumpToBrandLevel} className="text-xs text-[#00FF00] hover:underline shrink-0">
+              + Pick another brand
+            </button>
+          )}
+        </div>
+
+        {isLoading && (
+          <div className="py-8 flex items-center justify-center gap-2 text-sm text-slate-300">
+            <Loader2 className="w-4 h-4 text-[#00FF00] animate-spin" />
+            <span>Loading {brand} {productType.label} lineup...</span>
+          </div>
+        )}
+
+        {error && !isLoading && (
+          <div className="py-4 text-center text-xs text-slate-400">{error}</div>
+        )}
+
+        {!isLoading && models.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {models.map((model) => {
+              const inBasket = basket.some((b) => b.query.toLowerCase().includes(model.label.toLowerCase()));
+              return (
+                <button key={model.id} type="button"
+                  onClick={() => {
+                    if (isMultiSelect) {
+                      if (!inBasket) onAddToBasket({ query: `${brand} ${model.label}`, vertical, category: category.label, brand });
+                    } else {
+                      onSelectModel(model);
+                    }
+                  }}
+                  className={`min-h-[48px] px-4 py-3 rounded-lg border text-sm font-medium transition-colors text-center inline-flex items-center justify-center gap-2 ${
+                    inBasket ? 'border-[#00FF00] bg-[#00FF00]/15 text-[#00FF00]' : 'border-[#00FF00]/25 bg-black text-slate-100 hover:border-[#00FF00] hover:bg-[#0d1508]'
+                  }`}>
+                  {isMultiSelect && (inBasket ? <CheckSquare className="w-4 h-4 shrink-0" /> : <Square className="w-4 h-4 shrink-0 text-slate-500" />)}
+                  {model.label}
+                </button>
+              );
+            })}
+            <button type="button" onClick={() => onFocusSearchStrip(`Looking for another ${brand} ${productType.label}? Type it above.`)}
+              className="min-h-[48px] px-4 py-3 rounded-lg border border-dashed border-[#00FF00]/45 bg-[#091205] text-[#00FF00] text-sm font-medium hover:border-[#00FF00] hover:bg-[#0f1d07] transition-colors inline-flex items-center justify-center gap-2">
+              <Search className="w-4 h-4" /><span>Other model · Search above</span>
+            </button>
+          </div>
+        )}
+      </section>
+      {BasketBar}
+    </>
+  );
 }
 
 export function CategoryDrilldownPanel({
@@ -308,63 +419,25 @@ export function CategoryDrilldownPanel({
     );
   }
 
-  // Step 4: Model list — LLM + QC API fetched products shown here with multi-select
+  // Step 4: Model list — dynamic fetch from LLM
   if (!selectedModel) {
     const isMultiSelect = compareMode === 'cross-product';
     return (
-      <>
-        <section className="w-full max-w-5xl mx-auto mt-5 rounded-2xl border border-[#00FF00]/25 bg-[#060905] px-6 py-6 sm:px-8">
-          {HeaderBar}
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <p className="text-xs sm:text-sm text-slate-300">
-              {selectedBrand} {selectedProductType.label}
-              {isMultiSelect && <span className="ml-2 text-[#00FF00] font-medium">· Multi-select ON — tap to add to basket</span>}
-            </p>
-            {isMultiSelect && basket.length > 0 && (
-              <button type="button" onClick={onJumpToBrandLevel}
-                className="text-xs text-[#00FF00] hover:underline shrink-0">
-                + Pick another brand
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {selectedProductType.models.map((model) => {
-              const inBasket = basket.some((b) => b.query.toLowerCase().includes(model.label.toLowerCase()));
-              return (
-                <button key={model.id} type="button"
-                  onClick={() => {
-                    if (isMultiSelect) {
-                      if (!inBasket) {
-                        onAddToBasket({
-                          query: `${selectedBrand} ${model.label}`,
-                          vertical: activeVertical as 'ecom' | 'qcom',
-                          category: selectedCategory.label,
-                          brand: selectedBrand,
-                        });
-                      }
-                    } else {
-                      onSelectModel(model);
-                    }
-                  }}
-                  className={`min-h-[48px] px-4 py-3 rounded-lg border text-sm font-medium transition-colors text-center inline-flex items-center justify-center gap-2 ${
-                    inBasket
-                      ? 'border-[#00FF00] bg-[#00FF00]/15 text-[#00FF00]'
-                      : 'border-[#00FF00]/25 bg-black text-slate-100 hover:border-[#00FF00] hover:bg-[#0d1508]'
-                  }`}
-                >
-                  {isMultiSelect && (inBasket ? <CheckSquare className="w-4 h-4 shrink-0" /> : <Square className="w-4 h-4 shrink-0 text-slate-500" />)}
-                  {model.label}
-                </button>
-              );
-            })}
-            <button type="button" onClick={() => onFocusSearchStrip(`Looking for another ${selectedBrand} ${selectedProductType.label}? Type it above.`)}
-              className="min-h-[48px] px-4 py-3 rounded-lg border border-dashed border-[#00FF00]/45 bg-[#091205] text-[#00FF00] text-sm font-medium hover:border-[#00FF00] hover:bg-[#0f1d07] transition-colors inline-flex items-center justify-center gap-2">
-              <Search className="w-4 h-4" /><span>Other model · Search above</span>
-            </button>
-          </div>
-        </section>
-        {BasketBar}
-      </>
+      <DynamicModelStep
+        brand={selectedBrand}
+        productType={selectedProductType}
+        vertical={activeVertical as 'ecom' | 'qcom'}
+        category={selectedCategory}
+        compareMode={compareMode}
+        basket={basket}
+        onSelectModel={onSelectModel}
+        onAddToBasket={onAddToBasket}
+        onJumpToBrandLevel={onJumpToBrandLevel}
+        onFocusSearchStrip={onFocusSearchStrip}
+        HeaderBar={HeaderBar}
+        BasketBar={BasketBar}
+        isMultiSelect={isMultiSelect}
+      />
     );
   }
 

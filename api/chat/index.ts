@@ -1,4 +1,4 @@
-import { runBluffProductChat } from '../bluff/server/services/chatAgentService.ts';
+import { runBluffProductChat } from '../../bluff/server/services/chatAgentService.ts';
 
 function formatApiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : 'Unable to reach BLUFF chat assistant.';
@@ -12,7 +12,7 @@ function formatApiError(err: unknown): { status: number; message: string } {
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
-    const { message, history, userName, city, pincode, activeComparison } = req.body ?? {};
+    const { message, history, userName, city, pincode, activeComparison, lastHealthEval, recentReviews } = req.body ?? {};
     if (typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ error: 'Please type a product question or message.' });
     }
@@ -26,6 +26,8 @@ export default async function handler(req: any, res: any) {
       city: typeof city === 'string' ? city.slice(0, 80) : undefined,
       pincode: typeof pincode === 'string' ? pincode.slice(0, 6) : undefined,
       activeComparison: activeComparison ?? null,
+      lastHealthEval: lastHealthEval ?? null,
+      recentReviews: Array.isArray(recentReviews) ? recentReviews.slice(0, 10) : null,
     });
     res.json(reply);
   } catch (err) {

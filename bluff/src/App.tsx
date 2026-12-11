@@ -100,6 +100,22 @@ export default function App() {
   const [homeResetSignal, setHomeResetSignal] = useState(0);
   const [incomingChatPrompt, setIncomingChatPrompt] = useState<{ id: number; text: string } | null>(null);
   const [newsPanelOpen, setNewsPanelOpen] = useState(false);
+  const [lastHealthEval, setLastHealthEval] = useState<null | {
+    overallScorePct: number;
+    pillars: { air: number; water: number; food: number; sleep: number };
+    summary: string;
+    suggestions: string[];
+    screenBalanceNote: string;
+  }>(null);
+  const [bluffScoreReviews, setBluffScoreReviews] = useState<Array<{
+    productName: string; rating: number; reviewText: string; userName: string;
+  }>>(() => [
+    { productName: 'iPhone 15 Pro', rating: 4.5, reviewText: 'Great camera and battery life. The titanium finish feels premium.', userName: 'TechEnthusiast' },
+    { productName: 'Samsung Galaxy S24', rating: 4.0, reviewText: 'AI features are useful but battery could be better.', userName: 'MobileUser' },
+    { productName: 'Sony WH-1000XM5', rating: 4.7, reviewText: 'Best noise cancellation in the market. Comfortable for long use.', userName: 'AudioPhile' },
+    { productName: 'MacBook Air M3', rating: 4.8, reviewText: 'Incredible performance and battery life. Perfect for students.', userName: 'StudentPro' },
+    { productName: 'Amul Butter', rating: 4.5, reviewText: 'Fresh and creamy. Perfect for toast and cooking.', userName: 'HomeChef' },
+  ]);
 
   const flow = useBluffFlow({
     onRedirectToChat: (promptText) => {
@@ -284,6 +300,8 @@ export default function App() {
           onLoadQueueItems={flow.loadQueueItems}
           requireLogin={!currentUser}
           onLoginRequired={() => setLoginRequiredOpen(true)}
+          lastHealthEval={lastHealthEval}
+          recentReviews={bluffScoreReviews}
         />
 
         <ProfileModal
@@ -311,8 +329,8 @@ export default function App() {
           onClose={() => setProfileOpen(false)}
         />
 
-        <HealthKeeperModal isOpen={healthKeeperOpen} onClose={() => setHealthKeeperOpen(false)} />
-        <BluffScoreModal isOpen={reviewerOpen} onClose={() => setReviewerOpen(false)} />
+        <HealthKeeperModal isOpen={healthKeeperOpen} onClose={() => setHealthKeeperOpen(false)} onEvalComplete={(eval_) => setLastHealthEval(eval_)} />
+        <BluffScoreModal isOpen={reviewerOpen} onClose={() => setReviewerOpen(false)} onReviewsChange={setBluffScoreReviews} />
 
         <LoginRequiredModal
           isOpen={loginRequiredOpen}

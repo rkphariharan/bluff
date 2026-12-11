@@ -35,6 +35,14 @@ interface BluffChatPanelProps {
   onLoadQueueItems?: (items: QueueProductIntent[]) => Promise<void> | void;
   requireLogin?: boolean;
   onLoginRequired?: () => void;
+  lastHealthEval?: {
+    overallScorePct: number;
+    pillars: { air: number; water: number; food: number; sleep: number };
+    summary: string;
+    suggestions: string[];
+    screenBalanceNote: string;
+  } | null;
+  recentReviews?: Array<{ productName: string; rating: number; reviewText: string; userName: string }> | null;
 }
 
 function readStoredHistory(): ChatHistorySession[] {
@@ -69,6 +77,8 @@ export function BluffChatPanel({
   onLoadQueueItems,
   requireLogin = false,
   onLoginRequired,
+  lastHealthEval = null,
+  recentReviews = null,
 }: BluffChatPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'history'>('chat');
@@ -246,6 +256,8 @@ export function BluffChatPanel({
         city,
         pincode,
         activeComparison,
+        lastHealthEval: lastHealthEval ?? undefined,
+        recentReviews: recentReviews ?? undefined,
       });
 
       const assistantMsg: ChatMessage = {

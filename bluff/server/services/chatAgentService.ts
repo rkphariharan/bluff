@@ -8,6 +8,19 @@ export interface ChatTurnInput {
   city?: string;
   pincode?: string;
   activeComparison?: ComparisonResponse | null;
+  lastHealthEval?: {
+    overallScorePct: number;
+    pillars: { air: number; water: number; food: number; sleep: number };
+    summary: string;
+    suggestions: string[];
+    screenBalanceNote: string;
+  } | null;
+  recentReviews?: Array<{
+    productName: string;
+    rating: number;
+    reviewText: string;
+    userName: string;
+  }> | null;
 }
 
 export async function runBluffProductChat(
@@ -28,10 +41,26 @@ Top offers: ${input.activeComparison.offers
         .join(' | ')}`
     : 'No active comparison table on screen right now.';
 
+  const healthContext = input.lastHealthEval
+    ? `User's latest Health Keeper check-in result:
+Overall score: ${input.lastHealthEval.overallScorePct}/100
+Pillars — Air: ${input.lastHealthEval.pillars.air}, Water: ${input.lastHealthEval.pillars.water}, Food: ${input.lastHealthEval.pillars.food}, Sleep: ${input.lastHealthEval.pillars.sleep}
+Summary: ${input.lastHealthEval.summary}
+Suggestions: ${input.lastHealthEval.suggestions.join('; ')}
+Screen balance: ${input.lastHealthEval.screenBalanceNote}`
+    : '';
+
+  const reviewContext = input.recentReviews && input.recentReviews.length > 0
+    ? `Community product reviews available:
+${input.recentReviews.map((r) => `- ${r.productName}: ${r.rating}/5 — "${r.reviewText.slice(0, 120)}" (by ${r.userName})`).join('\n')}`
+    : '';
+
   const userContext = [
     input.userName ? `Shopper name: ${input.userName}` : 'Shopper: Guest',
     input.pincode ? `Delivery location: ${input.city ?? ''} (PIN ${input.pincode})` : '',
     comparisonSummary,
+    healthContext,
+    reviewContext,
     historyText ? `Recent conversation:\n${historyText}` : '',
     `Latest user message: "${input.message.trim()}"`,
   ]
@@ -69,10 +98,12 @@ TONE & STYLE:
 - Casual, natural, direct — talk like a knowledgeable friend helping them decide what to buy in India.
 - Keep answers crisp and precise (1–3 short sentences for quick questions, or up to 4 tight bullet points when comparing specs).
 
-STRICT PRODUCT-ONLY GUARDRAIL:
-- You ONLY answer questions about consumer products, specs, comparisons between products, variants, pricing/value, delivery options, or Indian E-commerce / Quick Commerce stores.
-- For greetings ("hi", "hey", "hello"), welcome them casually (using their name if provided), tell them they can ask any question about products, specs, or price comparisons, and ask what they are looking to bluff today (isProductRelated: true).
-- If the user asks ANY unrelated non-product question (coding, math homework, politics, weather, jokes, medical advice, general trivia, history, etc.), set isProductRelated: false and politely decline in 1 crisp sentence steering back to products.
+STRICT SCOPE GUARDRAIL:
+- You answer questions about: consumer products, specs, comparisons, pricing/value, delivery options, Indian E-commerce / Quick Commerce stores, Health Keeper results (if provided above), and product reviews (if provided above).
+- For greetings ("hi", "hey", "hello"), welcome them casually (using their name if provided), tell them they can ask about products, specs, price comparisons, their health score, or product reviews, and ask what they want to bluff today (isProductRelated: true).
+- If the user asks about their health score, suggestions, or follow-up health questions AND a health eval is provided above — answer it directly and helpfully (isProductRelated: true).
+- If the user asks about product reviews AND review data is provided above — summarise the relevant reviews (isProductRelated: true).
+- If the user asks ANY unrelated question (coding, math, politics, weather, jokes, medical advice beyond the health eval, general trivia) — set isProductRelated: false and politely say in 1 sentence: "I can only answer questions about products, specs, comparisons, your health score, or product reviews."
 
 INTELLIGENT MULTI-ITEM & BROKEN-KEYWORD HOME SCREEN HANDOFF (CRITICAL):
 - Users frequently ask in natural speech for MULTIPLE products at once, with some incomplete/broken and some complete — for example:

@@ -131,11 +131,13 @@ export interface ProductComparisonGroup {
   offers: PlatformOffer[];
 }
 
+export type ComparisonProvider = 'quickcommerceapi' | 'gemini_grounding' | 'azure_openai';
+
 export interface ComparisonResponse {
   query: string;
   vertical: 'ecom' | 'qcom';
   pincode?: string;
-  provider: 'quickcommerceapi' | 'gemini_grounding';
+  provider: ComparisonProvider;
   summary: string;
   offers: PlatformOffer[];
   productGroups?: ProductComparisonGroup[];

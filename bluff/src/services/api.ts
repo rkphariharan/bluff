@@ -66,6 +66,10 @@ export async function evaluateHealthKeeperApi(payload: any): Promise<any> {
   return post('/api/health-keeper/evaluate', payload);
 }
 
+export async function fetchModelsApi(brand: string, productType: string, vertical: 'ecom' | 'qcom'): Promise<any> {
+  return post('/api/search/models', { brand, productType, vertical });
+}
+
 export async function searchNewsApi(query: string): Promise<any> {
   return get(`/api/news/search?q=${encodeURIComponent(query)}`);
 }

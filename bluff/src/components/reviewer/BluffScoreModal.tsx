@@ -128,10 +128,16 @@ const BRANDS = ['All', 'Apple', 'Samsung', 'OnePlus', 'Dell', 'Sony', 'Boat', 'A
 interface BluffScoreModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onReviewsChange?: (reviews: Array<{ productName: string; rating: number; reviewText: string; userName: string }>) => void;
 }
 
-export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
+export function BluffScoreModal({ isOpen, onClose, onReviewsChange }: BluffScoreModalProps) {
   const [reviews, setReviews] = useState<Review[]>(SAMPLE_REVIEWS);
+
+  const updateReviews = (next: Review[]) => {
+    setReviews(next);
+    onReviewsChange?.(next.map((r) => ({ productName: r.productName, rating: r.rating, reviewText: r.reviewText, userName: r.userName })));
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'rate' | 'browse' | 'your'>('rate');
   
@@ -173,6 +179,7 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
     };
 
     setReviews([newReview, ...reviews]);
+    updateReviews([newReview, ...reviews]);
     setActiveTab('your');
     
     // Reset form
@@ -181,13 +188,13 @@ export function BluffScoreModal({ isOpen, onClose }: BluffScoreModalProps) {
   };
 
   const handleHelpful = (id: string) => {
-    setReviews(reviews.map(review => 
+    updateReviews(reviews.map(review => 
       review.id === id ? { ...review, helpful: review.helpful + 1 } : review
     ));
   };
 
   const handleNotHelpful = (id: string) => {
-    setReviews(reviews.map(review => 
+    updateReviews(reviews.map(review => 
       review.id === id ? { ...review, notHelpful: review.notHelpful + 1 } : review
     ));
   };

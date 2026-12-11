@@ -6,6 +6,7 @@
     "api/intent/analyze.ts":        { "maxDuration": 30, "includeFiles": "bluff/**" },
     "api/search/compare.ts":        { "maxDuration": 30, "includeFiles": "bluff/**" },
     "api/search/multimodal.ts":     { "maxDuration": 30, "includeFiles": "bluff/**" },
+    "api/search/models.ts":         { "maxDuration": 30, "includeFiles": "bluff/**" },
     "api/news/search.ts":           { "maxDuration": 30, "includeFiles": "bluff/**" },
     "api/health-keeper/evaluate.ts":{ "maxDuration": 30, "includeFiles": "bluff/**" },
     "api/health.ts":                { "maxDuration": 10, "includeFiles": "bluff/**" },

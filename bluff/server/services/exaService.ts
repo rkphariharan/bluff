@@ -164,7 +164,6 @@ export async function searchNewsExa(query: string, numResults = 14): Promise<Exa
     numResults,
     type: 'neural',
     category: 'news',
-    useAutoprompt: true,
     contents: { text: { maxCharacters: 1200 } },
   }) as { results?: Array<Record<string, unknown>> };
 
@@ -198,7 +197,6 @@ export async function getProductDetailsExa(productName: string, numResults = 5):
     query: `${productName} review specs features India`,
     numResults,
     type: 'neural',
-    useAutoprompt: true,
     contents: { text: { maxCharacters: 1500 } },
   }) as { results?: Array<Record<string, unknown>> };
 

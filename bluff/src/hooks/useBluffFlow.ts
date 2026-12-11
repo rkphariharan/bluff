@@ -118,6 +118,16 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     syncDrilldownTokensFromIntent(analysis);
   }, [syncDrilldownTokensFromIntent]);
 
+  // Jump back to model level (same brand, pick another model) for cross-product same-brand
+  const jumpToModelLevel = useCallback(() => {
+    setSelectedModel(null);
+    setSelectedVariant(null);
+    setIntentResult(null);
+    setComparison(null);
+    setIsDrilldownCollapsed(false);
+    setSearchNotice('Product added. Pick another model to compare.');
+  }, []);
+
   // Jump back to brand level so user can pick next product without going all the way back
   const jumpToBrandLevel = useCallback(() => {
     setSelectedProductType(null);
@@ -136,9 +146,17 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
       if (prev.some((b) => b.query.toLowerCase() === item.query.toLowerCase())) return prev;
       return [...prev, { ...item, id: `basket-${Date.now()}` }];
     });
-    // Auto-jump to brand level so user can immediately pick next product
-    jumpToBrandLevel();
-  }, [jumpToBrandLevel]);
+    // If same brand already in basket, jump to model level; otherwise jump to brand level
+    setBasket((prev) => {
+      const sameBrand = prev.some((b) => b.brand && item.brand && b.brand.toLowerCase() === item.brand.toLowerCase());
+      if (sameBrand) {
+        jumpToModelLevel();
+      } else {
+        jumpToBrandLevel();
+      }
+      return prev;
+    });
+  }, [jumpToModelLevel, jumpToBrandLevel]);
 
   const removeFromBasket = useCallback((id: string) => {
     setBasket((prev) => prev.filter((b) => b.id !== id));
@@ -877,5 +895,6 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     fetchBasketItemComparison,
     runCrossProductComparison,
     jumpToBrandLevel,
+    jumpToModelLevel,
   };
 }

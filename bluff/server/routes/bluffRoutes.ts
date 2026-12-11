@@ -16,6 +16,7 @@ import { runBluffProductChat } from '../services/chatAgentService.ts';
 import { searchNewsExa, getProductDetailsExa } from '../services/exaService.ts';
 import { analyzeMultimodalSearch } from '../services/multimodalService.ts';
 import { evaluateHealthKeeperBasic } from '../services/healthService.ts';
+import { fetchDynamicModels } from '../services/modelsService.ts';
 import { isAzureOpenAiConfigured } from '../lib/llmClient.ts';
 
 export const bluffRouter = Router();
@@ -284,6 +285,25 @@ bluffRouter.get('/product/details', async (req, res) => {
     res.json(details);
   } catch (err) {
     const formatted = formatApiError(err, 'Failed to fetch product details.');
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+bluffRouter.post('/search/models', async (req, res) => {
+  try {
+    const { brand, productType, vertical } = req.body ?? {};
+    if (!brand || !productType) {
+      res.status(400).json({ error: 'brand and productType are required.' });
+      return;
+    }
+    const models = await fetchDynamicModels(
+      String(brand).trim(),
+      String(productType).trim(),
+      vertical === 'qcom' ? 'qcom' : 'ecom'
+    );
+    res.json(models);
+  } catch (err) {
+    const formatted = formatApiError(err, 'Failed to fetch models.');
     res.status(formatted.status).json({ error: formatted.message });
   }
 });
