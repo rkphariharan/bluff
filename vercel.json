@@ -16,7 +16,22 @@
     "api/ride/index.ts":            { "maxDuration": 30, "includeFiles": "bluff/**" }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/api/auth/signup",          "destination": "/api/auth/index" },
+    { "source": "/api/auth/login",           "destination": "/api/auth/index" },
+    { "source": "/api/auth/me",              "destination": "/api/auth/index" },
+    { "source": "/api/food/status",          "destination": "/api/food/index" },
+    { "source": "/api/food/auth/initiate",   "destination": "/api/food/index" },
+    { "source": "/api/food/auth/verify",     "destination": "/api/food/index" },
+    { "source": "/api/food/auth/disconnect", "destination": "/api/food/index" },
+    { "source": "/api/food/compare",         "destination": "/api/food/index" },
+    { "source": "/api/ride/status",          "destination": "/api/ride/index" },
+    { "source": "/api/ride/address",         "destination": "/api/ride/index" },
+    { "source": "/api/ride/auth/initiate",   "destination": "/api/ride/index" },
+    { "source": "/api/ride/auth/verify",     "destination": "/api/ride/index" },
+    { "source": "/api/ride/auth/disconnect", "destination": "/api/ride/index" },
+    { "source": "/api/ride/compare",         "destination": "/api/ride/index" },
+    { "source": "/api/health",               "destination": "/api/health-keeper/evaluate" },
+    { "source": "/api/(.*)",                 "destination": "/api/$1" },
+    { "source": "/(.*)",                     "destination": "/index.html" }
   ]
 }
