@@ -425,8 +425,8 @@ USER INPUT (strip / tile / chat / image / voice)
 | Ecom | Amazon, Flipkart, Myntra, Meesho, Nykaa, Ajio | ✅ Live |
 | Qcom | BlinkIt, Zepto, Swiggy Instamart, BigBasket, JioMart, DMart | ✅ Live |
 | News | Exa.ai (India + Global) | ✅ Live |
-| Food | Swiggy, Zomato | 🔲 Mobile app needed |
-| Ride | Uber, Ola, Rapido | 🔲 Mobile app needed |
+| Food | Swiggy, Zomato | 🔧 In progress — web implementation |
+| Ride | Uber, Ola, Rapido | 🔧 In progress — web implementation |
 | Ticket | BookMyShow, IRCTC | 🔲 Future |
 | Media | TBD | 🔲 Future |
 
@@ -437,8 +437,78 @@ USER INPUT (strip / tile / chat / image / voice)
 1. **OTP SMS not sent** — OTP is only logged to console. Need MSG91 or similar for production.
 2. **BluffScore reviews not persisted to MongoDB** — currently in component state only.
 3. **Dual auth paths** — Firebase auth is wired in App.tsx but unused. Needs cleanup.
-4. **Food/Ride verticals** — require mobile app + provider internal APIs (OTP auth flow).
+4. **Food/Ride verticals** — implementation decided (see Food & Ride Integration section below). Web-based, no mobile app needed.
 5. **Health Keeper** — uses local scoring formula. Full LLM evaluation via `/api/health-keeper/evaluate` exists but the modal currently uses local calculation. Needs wiring.
+
+---
+
+## Food & Ride Integration — Architecture Decision
+
+**Decision:** Web-based implementation. No mobile app required.
+
+**Why web works:** Provider tokens are stored in MongoDB (server-side). Bluff backend proxies all provider API calls. CORS is not an issue because calls go server → provider, not browser → provider.
+
+**Token storage:** MongoDB `users` collection, new fields:
+```
+providerTokens: {
+  swiggy?: { token: string, refreshToken?: string, savedAt: Date },
+  zomato?: { token: string, refreshToken?: string, savedAt: Date },
+  uber?: { token: string, refreshToken?: string, savedAt: Date },
+  ola?: { token: string, refreshToken?: string, savedAt: Date },
+  rapido?: { token: string, refreshToken?: string, savedAt: Date },
+}
+```
+
+**Token rotation:** When a provider API call returns 401/403, Bluff detects token expiry, deletes the expired token from DB, and prompts the user to re-authenticate via OTP. New token is saved and the original request is retried.
+
+**OTP auth flow (same for all providers):**
+```
+1. User taps "Connect Swiggy" in Bluff
+2. User enters their Swiggy-registered mobile number
+3. Bluff backend calls Swiggy internal OTP endpoint with that mobile
+4. User receives OTP on phone (from Swiggy directly)
+5. User enters OTP in Bluff
+6. Bluff backend calls Swiggy OTP verify endpoint → receives auth token
+7. Token saved to MongoDB against user's Bluff account
+8. Bluff can now proxy Swiggy API calls on behalf of user
+```
+
+**Food comparison flow:**
+```
+User searches "Biryani" in Food vertical
+  → POST /api/food/compare
+    → Load user's Swiggy + Zomato tokens from MongoDB
+    → If token missing → return { requiresAuth: ['swiggy'] }
+    → Frontend shows "Connect Swiggy" prompt
+    → If tokens present → call Swiggy + Zomato internal search APIs
+    → Return: restaurant list, menu items, prices, delivery time, delivery fee
+  → FoodComparisonPanel renders side-by-side
+```
+
+**Ride comparison flow:**
+```
+User enters pickup + drop in Ride vertical
+  → POST /api/ride/compare
+    → Load user's Uber + Ola + Rapido tokens from MongoDB
+    → Call each provider's fare estimate API
+    → Return: ride types, fare estimates, ETA, surge info
+  → RideComparisonPanel renders side-by-side
+```
+
+**New files to create:**
+- `bluff/server/services/foodService.ts` — Swiggy + Zomato proxy
+- `bluff/server/services/rideService.ts` — Uber + Ola + Rapido proxy
+- `bluff/server/services/providerAuthService.ts` — OTP initiate + verify + token CRUD
+- `api/food/index.ts` — /api/food/compare + /api/food/auth (merged, 1 function)
+- `api/ride/index.ts` — /api/ride/compare + /api/ride/auth (merged, 1 function)
+- `bluff/src/components/food/FoodPanel.tsx`
+- `bluff/src/components/ride/RidePanel.tsx`
+- `bluff/src/components/auth/ProviderConnectModal.tsx`
+
+**Vercel function count after adding food+ride:** 11 (current) + 2 = **13** — exceeds limit.
+Solution: merge `api/health.ts` (status check) into `api/health-keeper/evaluate.ts` to free one slot → back to 12.
+
+**Legal note:** This uses provider internal/private APIs (reverse-engineered from their apps). Risk: provider ToS violation, API changes breaking integration. Start with Swiggy food to validate, then expand.
 
 ---
 
