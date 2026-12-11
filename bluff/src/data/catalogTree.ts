@@ -38,8 +38,8 @@ export const VERTICALS: VerticalDefinition[] = [
   {
     id: 'news',
     label: 'News',
-    active: false,
-    description: 'Coming Soon',
+    active: true,
+    description: 'Indian & global news powered by Exa',
   },
   {
     id: 'media',

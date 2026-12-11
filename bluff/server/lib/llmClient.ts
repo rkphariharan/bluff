@@ -1,23 +1,6 @@
 import { ThinkingLevel } from '@google/genai';
 import { readGeminiApiKey, runWithGeminiClient } from './geminiClient.ts';
 
-const APINEX_ENDPOINT = 'https://api.apinex.bond/v1/chat/completions';
-
-const APINEX_TEXT_MODELS = [
-  'free/gemini-3.8-flash',
-  'free/gpt-6-luna',
-  'free/gemini-4-hydrogen',
-  'free/qwen-3.8-max',
-  'free/glm-5.3-flash',
-];
-
-const APINEX_VISION_MODELS = [
-  'free/gemini-3.8-flash',
-  'free/gemini-4-hydrogen',
-  'free/gpt-6-luna',
-  'free/qwen-3.8-max',
-];
-
 export type LlmContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } };
@@ -31,21 +14,16 @@ export interface StructuredLlmRequest {
   audioInline?: { data: string; mimeType: string };
 }
 
-export function readApinexApiKey(): string | null {
-  const raw = (process.env.APINEX_API_KEY ?? '')
-    .trim()
-    .replace(/^APINEX_API_KEY\s*=\s*/i, '')
-    .trim()
-    .replace(/^['"]|['"]$/g, '')
-    .trim();
-  if (!raw || raw === 'MY_APINEX_API_KEY') {
-    return null;
-  }
-  return raw;
+export function readAzureOpenAiConfig(): { endpoint: string; apiKey: string; deployment: string } | null {
+  const endpoint = (process.env.AZURE_OPENAI_ENDPOINT ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
+  const apiKey = (process.env.AZURE_OPENAI_API_KEY ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
+  const deployment = (process.env.AZURE_OPENAI_DEPLOYMENT ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
+  if (!endpoint || !apiKey || !deployment) return null;
+  return { endpoint, apiKey, deployment };
 }
 
-export function isApinexConfigured(): boolean {
-  return readApinexApiKey() !== null;
+export function isAzureOpenAiConfigured(): boolean {
+  return readAzureOpenAiConfig() !== null;
 }
 
 export function isGeminiConfigured(): boolean {
@@ -79,30 +57,33 @@ export function extractJsonFromLlmText<T>(rawText: string): T {
   }
 }
 
-async function callApinexChat(
-  apiKey: string,
-  model: string,
-  req: StructuredLlmRequest
-): Promise<string> {
+async function callAzureOpenAi(req: StructuredLlmRequest): Promise<string> {
+  const config = readAzureOpenAiConfig();
+  if (!config) throw new Error('Azure OpenAI is not configured.');
+
+  const userContentText = Array.isArray(req.userContent)
+    ? req.userContent
+        .map((p) => (p.type === 'text' ? p.text : `[image: ${p.image_url.url.slice(0, 60)}]`))
+        .join('\n')
+    : req.userContent;
+
   const messages = [
     {
       role: 'system',
-      content: `${req.systemInstruction}\n\nCRITICAL OUTPUT FORMAT: Respond with ONLY valid JSON (no markdown commentary outside JSON).`,
+      content: `${req.systemInstruction}\n\nCRITICAL OUTPUT FORMAT: Respond with ONLY valid JSON. No markdown, no commentary outside JSON.`,
     },
-    {
-      role: 'user',
-      content: req.userContent,
-    },
+    { role: 'user', content: userContentText },
   ];
 
-  const response = await fetch(APINEX_ENDPOINT, {
+  const url = `${config.endpoint.replace(/\/$/, '')}/openai/deployments/${config.deployment}/chat/completions?api-version=2024-02-01`;
+
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+      'api-key': config.apiKey,
     },
     body: JSON.stringify({
-      model,
       messages,
       temperature: req.temperature ?? 0.2,
       max_tokens: req.maxTokens ?? 1400,
@@ -114,23 +95,23 @@ async function callApinexChat(
   try {
     parsed = JSON.parse(bodyText) as Record<string, unknown>;
   } catch {
-    throw new Error(`APInex HTTP ${response.status}: non-JSON response`);
+    throw new Error(`Azure OpenAI HTTP ${response.status}: non-JSON response`);
   }
 
   if (!response.ok) {
     const errObj = parsed.error as Record<string, unknown> | undefined;
     const msg =
       (errObj && typeof errObj.message === 'string' && errObj.message) ||
-      `APInex HTTP ${response.status}`;
-    const err = new Error(`APInex (${model}): ${msg}`) as Error & { status?: number };
-    err.status = response.status;
+      `Azure OpenAI HTTP ${response.status}`;
+    const err = new Error(`Azure OpenAI: ${msg}`) as Error & { status?: number };
+    (err as Error & { status?: number }).status = response.status;
     throw err;
   }
 
   const choices = parsed.choices as Array<{ message?: { content?: string | null } }> | undefined;
   const content = choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) {
-    throw new Error(`APInex (${model}) returned empty content.`);
+    throw new Error('Azure OpenAI returned empty content.');
   }
   return content.trim();
 }
@@ -193,39 +174,27 @@ async function callGeminiFallback(req: StructuredLlmRequest): Promise<string> {
 }
 
 export async function generateStructuredJson<T>(req: StructuredLlmRequest): Promise<T> {
-  const apinexKey = readApinexApiKey();
-  const hasImage =
-    Array.isArray(req.userContent) && req.userContent.some((p) => p.type === 'image_url');
-  const apinexErrors: string[] = [];
-
-  if (apinexKey && !req.audioInline) {
-    const candidates = hasImage ? APINEX_VISION_MODELS : APINEX_TEXT_MODELS;
-    for (const model of candidates) {
-      try {
-        const text = await callApinexChat(apinexKey, model, req);
-        return extractJsonFromLlmText<T>(text);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        apinexErrors.push(msg);
-        const lower = msg.toLowerCase();
-        // If global RPM rate limit is hit, break immediately to fallback instead of burning remaining models
-        if (lower.includes('rate limit') || lower.includes('429')) {
-          break;
-        }
+  // Azure OpenAI — primary (skip for audio, which needs Gemini multimodal)
+  if (isAzureOpenAiConfigured() && !req.audioInline) {
+    try {
+      const text = await callAzureOpenAi(req);
+      return extractJsonFromLlmText<T>(text);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const lower = msg.toLowerCase();
+      // Only fall through to Gemini on transient errors
+      if (!lower.includes('rate limit') && !lower.includes('429') && !lower.includes('503') && !lower.includes('unavailable')) {
+        throw err;
       }
+      console.warn('Azure OpenAI transient error, falling back to Gemini:', msg);
     }
   }
 
+  // Gemini — fallback (also primary for audio/multimodal)
   if (isGeminiConfigured()) {
     const text = await callGeminiFallback(req);
     return extractJsonFromLlmText<T>(text);
   }
 
-  if (!apinexKey) {
-    throw new Error(
-      'APINEX_API_KEY is not configured in Settings > Secrets (and no fallback GEMINI_API_KEY is active).'
-    );
-  }
-
-  throw new Error(apinexErrors[0] || 'APInex LLM request failed.');
+  throw new Error('No LLM configured. Set AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, and AZURE_OPENAI_DEPLOYMENT in environment variables.');
 }

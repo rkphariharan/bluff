@@ -15,7 +15,9 @@ import {
   reverseGeocodeApi,
 } from '../services/api';
 import type {
+  BasketItem,
   CategoryNode,
+  CompareMode,
   ComparisonResponse,
   IntentAnalysisResponse,
   IntentSlot,
@@ -25,6 +27,7 @@ import type {
   QueueProductIntent,
   VerticalId,
 } from '../types/bluff';
+import type { IndianLocationPreset } from '../data/indianLocations';
 
 export interface UseBluffFlowOptions {
   onRedirectToChat?: (prompt: string) => void;
@@ -52,6 +55,10 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
   const [intentResult, setIntentResult] = useState<IntentAnalysisResponse | null>(null);
   const [comparison, setComparison] = useState<ComparisonResponse | null>(null);
   const [productQueue, setProductQueue] = useState<QueueProductCardState[]>([]);
+
+  // Comparison basket + mode
+  const [compareMode, setCompareMode] = useState<CompareMode>('cross-platform');
+  const [basket, setBasket] = useState<BasketItem[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isComparing, setIsComparing] = useState(false);
@@ -104,6 +111,63 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
       }
     }
   }, []);
+
+  // Sync strip text → auto-navigate tiles via LLM intent
+  const syncStripToTiles = useCallback((analysis: IntentAnalysisResponse) => {
+    if (analysis.detectedVertical) setActiveVertical(analysis.detectedVertical);
+    syncDrilldownTokensFromIntent(analysis);
+  }, [syncDrilldownTokensFromIntent]);
+
+  // Jump back to brand level so user can pick next product without going all the way back
+  const jumpToBrandLevel = useCallback(() => {
+    setSelectedProductType(null);
+    setSelectedModel(null);
+    setSelectedVariant(null);
+    setIntentResult(null);
+    setComparison(null);
+    setIsDrilldownCollapsed(false);
+    setSearchNotice('Product added to basket. Pick another brand or model to compare.');
+  }, []);
+
+  // Basket operations
+  const addToBasket = useCallback((item: Omit<BasketItem, 'id'>) => {
+    setBasket((prev) => {
+      if (prev.length >= 3) return prev; // max 3
+      if (prev.some((b) => b.query.toLowerCase() === item.query.toLowerCase())) return prev;
+      return [...prev, { ...item, id: `basket-${Date.now()}` }];
+    });
+    // Auto-jump to brand level so user can immediately pick next product
+    jumpToBrandLevel();
+  }, [jumpToBrandLevel]);
+
+  const removeFromBasket = useCallback((id: string) => {
+    setBasket((prev) => prev.filter((b) => b.id !== id));
+  }, []);
+
+  const clearBasket = useCallback(() => setBasket([]), []);
+
+  const fetchBasketItemComparison = useCallback(async (basketId: string, query: string, vertical: 'ecom' | 'qcom', category?: string, brand?: string) => {
+    setBasket((prev) => prev.map((b) => b.id === basketId ? { ...b, isLoading: true } : b));
+    try {
+      const res = await comparePricesApi({
+        query,
+        vertical,
+        category,
+        brand,
+        lat: location.lat,
+        lon: location.lon,
+        pincode: location.pincode,
+      });
+      setBasket((prev) => prev.map((b) => b.id === basketId ? { ...b, isLoading: false, comparison: res } : b));
+    } catch {
+      setBasket((prev) => prev.map((b) => b.id === basketId ? { ...b, isLoading: false } : b));
+    }
+  }, [location]);
+
+  const runCrossProductComparison = useCallback(async () => {
+    const items = basket.filter((b) => !b.comparison && !b.isLoading);
+    await Promise.all(items.map((b) => fetchBasketItemComparison(b.id, b.query, b.vertical, b.category, b.brand)));
+  }, [basket, fetchBasketItemComparison]);
 
   const fetchComparisonForQueueItem = useCallback(
     async (item: Pick<QueueProductCardState, 'id' | 'composedQuery' | 'vertical' | 'category' | 'brand' | 'filledAttributes'>) => {
@@ -584,6 +648,9 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
           return;
         }
 
+        // Sync tiles to match what strip detected
+        syncStripToTiles(analysis);
+
         if (analysis.queueItems && analysis.queueItems.length > 1) {
           setIsAnalyzing(false);
           await loadQueueItems(analysis.queueItems);
@@ -628,6 +695,7 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
       selectedVariant,
       skippedSlots,
       syncDrilldownTokensFromIntent,
+      syncStripToTiles,
     ]
   );
 
@@ -799,5 +867,15 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     compareSuggestedProduct,
     selectIntentSlotOption,
     skipIntentSlot,
+    // Basket + compare mode
+    compareMode,
+    setCompareMode,
+    basket,
+    addToBasket,
+    removeFromBasket,
+    clearBasket,
+    fetchBasketItemComparison,
+    runCrossProductComparison,
+    jumpToBrandLevel,
   };
 }

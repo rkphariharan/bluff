@@ -13,9 +13,10 @@ import {
   verifySessionToken,
 } from '../services/authService.ts';
 import { runBluffProductChat } from '../services/chatAgentService.ts';
+import { searchNewsExa, getProductDetailsExa } from '../services/exaService.ts';
 import { analyzeMultimodalSearch } from '../services/multimodalService.ts';
 import { evaluateHealthKeeperBasic } from '../services/healthService.ts';
-import { isApinexConfigured } from '../lib/llmClient.ts';
+import { isAzureOpenAiConfigured } from '../lib/llmClient.ts';
 
 export const bluffRouter = Router();
 
@@ -35,16 +36,10 @@ function formatApiError(err: unknown, fallback: string): { status: number; messa
       message: raw,
     };
   }
-  if (lower.includes('apinex_api_key')) {
+  if (lower.includes('azure openai is not configured') || lower.includes('no llm configured')) {
     return {
       status: 400,
-      message: 'APINEX_API_KEY is not set yet. Open Settings > Secrets in AI Studio and add APINEX_API_KEY.',
-    };
-  }
-  if (lower.includes('not configured in environment secrets')) {
-    return {
-      status: 400,
-      message: 'LLM API key is not configured yet. Add APINEX_API_KEY in Settings > Secrets.',
+      message: 'Azure OpenAI is not configured. Add AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, and AZURE_OPENAI_DEPLOYMENT in environment variables.',
     };
   }
   if (lower.includes('rate limit') || lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
@@ -62,7 +57,7 @@ function formatApiError(err: unknown, fallback: string): { status: number; messa
   if (lower.includes('access_token_type_unsupported') || lower.includes('api_key_invalid') || lower.includes('401')) {
     return {
       status: 400,
-      message: 'LLM API key was rejected. Check APINEX_API_KEY (or GEMINI_API_KEY) in Settings > Secrets.',
+      message: 'LLM API key was rejected. Check AZURE_OPENAI_API_KEY in environment variables.',
     };
   }
   if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand')) {
@@ -75,20 +70,10 @@ function formatApiError(err: unknown, fallback: string): { status: number; messa
 }
 
 bluffRouter.get('/health', (_req, res) => {
-  const rawKey = (process.env.GEMINI_API_KEY ?? '').trim().replace(/^['"]|['"]$/g, '');
-  const keyFormat = !rawKey || rawKey === 'MY_GEMINI_API_KEY'
-    ? 'missing'
-    : rawKey.startsWith('AQ.')
-      ? 'aq_auth_key'
-      : rawKey.startsWith('AIza')
-        ? 'aiza_api_key'
-        : 'other_token';
   res.json({
     status: 'ok',
     service: 'bluff-api',
-    apinexConfigured: isApinexConfigured(),
-    keyConfigured: keyFormat !== 'missing',
-    keyFormat,
+    azureOpenAiConfigured: isAzureOpenAiConfigured(),
     quickCommerceKeyConfigured: isQuickCommerceApiConfigured(),
   });
 });
@@ -103,6 +88,7 @@ bluffRouter.get('/location/reverse', async (req, res) => {
   const resolved = await reverseGeocodeCoords(lat, lon);
   res.json(resolved);
 });
+
 
 bluffRouter.post('/auth/signup', async (req, res) => {
   try {
@@ -268,6 +254,36 @@ bluffRouter.post('/search/multimodal', async (req, res) => {
     res.json(result);
   } catch (err) {
     const formatted = formatApiError(err, 'Unable to recognize product from media.');
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+bluffRouter.get('/news/search', async (req, res) => {
+  try {
+    const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!query) {
+      res.status(400).json({ error: 'Search query is required.' });
+      return;
+    }
+    const results = await searchNewsExa(query);
+    res.json(results);
+  } catch (err) {
+    const formatted = formatApiError(err, 'Failed to fetch news.');
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+bluffRouter.get('/product/details', async (req, res) => {
+  try {
+    const product = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!product) {
+      res.status(400).json({ error: 'Product name is required.' });
+      return;
+    }
+    const details = await getProductDetailsExa(product);
+    res.json(details);
+  } catch (err) {
+    const formatted = formatApiError(err, 'Failed to fetch product details.');
     res.status(formatted.status).json({ error: formatted.message });
   }
 });

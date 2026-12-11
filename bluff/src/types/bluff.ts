@@ -178,6 +178,29 @@ export interface ChatHistorySession {
   messages: ChatMessage[];
 }
 
+// Comparison basket for cross-product mode
+export interface BasketItem {
+  id: string;
+  query: string;
+  vertical: 'ecom' | 'qcom';
+  category: string;
+  brand?: string;
+  comparison?: ComparisonResponse | null;
+  isLoading?: boolean;
+}
+
+// News
+export interface NewsArticle {
+  title: string;
+  url: string;
+  publishedDate: string;
+  source: string;
+  summary: string;
+  imageUrl?: string;
+}
+
+export type CompareMode = 'cross-platform' | 'cross-product';
+
 export interface ChatAgentResponse {
   reply: string;
   isProductRelated: boolean;
