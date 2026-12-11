@@ -64,6 +64,8 @@ interface BluffChatPanelProps {
   requireLogin?: boolean;
   onLoginRequired?: () => void;
   onTriggerDrilldown?: (brand: string, category: string, vertical: 'ecom' | 'qcom', productType?: string) => void;
+  onTriggerFood?: (query?: string) => void;
+  onTriggerRide?: (from?: string, to?: string) => void;
   lastHealthEval?: {
     overallScorePct: number;
     pillars: { air: number; water: number; food: number; sleep: number };
@@ -86,6 +88,8 @@ export function BluffChatPanel({
   requireLogin = false,
   onLoginRequired,
   onTriggerDrilldown,
+  onTriggerFood,
+  onTriggerRide,
   lastHealthEval = null,
   recentReviews = null,
 }: BluffChatPanelProps) {
@@ -261,13 +265,20 @@ export function BluffChatPanel({
 
       // Drill-down: minimize chat (don't close) so user can come back
       if (response.autoTriggerDrilldown && response.drilldownBrand && onTriggerDrilldown) {
-        setIsOpen(false); // minimizes to button, session is preserved in localStorage
-        onTriggerDrilldown(
-          response.drilldownBrand,
-          response.drilldownCategory ?? 'Electronics',
-          response.drilldownVertical ?? 'ecom',
-          response.drilldownProductType
-        );
+        setIsOpen(false);
+        onTriggerDrilldown(response.drilldownBrand, response.drilldownCategory ?? 'Electronics', response.drilldownVertical ?? 'ecom', response.drilldownProductType);
+        return;
+      }
+
+      if (response.autoTriggerFood && onTriggerFood) {
+        setIsOpen(false);
+        onTriggerFood(response.foodQuery);
+        return;
+      }
+
+      if (response.autoTriggerRide && onTriggerRide) {
+        setIsOpen(false);
+        onTriggerRide(response.rideFrom, response.rideTo);
         return;
       }
 

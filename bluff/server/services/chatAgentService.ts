@@ -34,12 +34,12 @@ export async function runBluffProductChat(
 
   const comparisonSummary = input.activeComparison
     ? `Active price comparison table on user's screen right now:
-Query: "${input.activeComparison.query}" (${input.activeComparison.vertical}, PIN ${input.activeComparison.pincode ?? input.pincode ?? '560001'})
+Product: "${input.activeComparison.query}" (${input.activeComparison.vertical}, PIN ${input.activeComparison.pincode ?? input.pincode ?? '560001'})
 Summary: ${input.activeComparison.summary}
-Top offers: ${input.activeComparison.offers
-        .slice(0, 5)
-        .map((o) => `${o.platform}: ${o.priceDisplay} (${o.eta}, ${o.availabilityNote})`)
-        .join(' | ')}`
+All platform prices:
+${input.activeComparison.offers
+        .map((o) => `  ${o.platform}: ${o.priceDisplay}${o.isBestDeal ? ' [BEST DEAL]' : ''} | ${o.eta} | ${o.rating ? `⭐${o.rating}` : 'no rating'} | ${o.offerNote !== '—' ? o.offerNote : ''} | ${o.availabilityNote}`)
+        .join('\n')}`
     : 'No active comparison table on screen right now.';
 
   const healthContext = input.lastHealthEval
@@ -82,6 +82,11 @@ ${input.recentReviews.map((r) => `- ${r.productName}: ${r.rating}/5 — "${r.rev
     drilldownVertical?: 'ecom' | 'qcom';
     needsExaFallback?: boolean;
     newsQuery?: string;
+    autoTriggerFood?: boolean;
+    foodQuery?: string;
+    autoTriggerRide?: boolean;
+    rideFrom?: string;
+    rideTo?: string;
     suggestedQueueItems?: Array<{
       rawText: string;
       normalizedProduct: string;
@@ -118,6 +123,27 @@ SCOPE — you answer ALL of these:
 SCOPE — you DENY these (isProductRelated: false, 1 polite sentence):
 - Coding, math, politics, weather, jokes, general trivia, medical advice unrelated to products
 - Anything not about consumer products, shopping, or the user's health/review data above
+
+FOOD & NUTRITION IN CHAT:
+- When user asks about food, nutrition, recipes, calories, ingredients (e.g. "what is the nutrition in biryani", "how to make butter chicken", "is pizza healthy", "calories in dosa"):
+  - Answer directly from your knowledge — nutrition facts, recipe overview, health tips
+  - isProductRelated: true
+  - If user wants to ORDER food ("order biryani", "I want pizza", "find restaurants near me"), set autoTriggerFood: true with foodQuery (e.g. "biryani")
+
+RIDE & TRAVEL IN CHAT:
+- When user asks about travel between two places (e.g. "how long from Mylapore to Guindy", "cab fare from T Nagar to airport", "how much will Ola cost from X to Y"):
+  - Use your knowledge to estimate distance, time, and approximate fare ranges for Indian cities
+  - Set newsQuery to fetch live traffic info (e.g. "Mylapore to Guindy traffic today Chennai")
+  - isProductRelated: true
+  - If user wants to BOOK a ride ("book a cab", "compare Ola Uber"), set autoTriggerRide: true with rideFrom and rideTo
+
+PRODUCT SPECS IN CHAT (IMPORTANT):
+- When user asks about specs, features, or details of a product that is currently in the active comparison table above:
+  - Give a comprehensive answer: key specs, standout features, pros/cons, who it's best for
+  - Use bullet points for specs (display, processor, camera, battery, RAM/storage, special features)
+  - Reference the prices from the active comparison table in your reply (e.g. "It's available on Flipkart at ₹79,999 and Amazon at ₹81,999 as shown in the comparison")
+  - Set suggestedSearchQuery to the product name so user can trigger a fresh compare if needed
+- When user selects multiple products and asks to compare specs: give a side-by-side spec comparison in bullet points, then reference prices from the comparison table
 
 DRILL-DOWN TRIGGER:
 - When user asks about a brand + product type to explore options (e.g. "tell me about Samsung washing machine", "show me Apple iPhone options", "what OnePlus phones are there"):
@@ -158,6 +184,11 @@ Return ONLY valid JSON:
   "drilldownVertical": "ecom" | "qcom",
   "needsExaFallback": boolean,
   "newsQuery": string,
+  "autoTriggerFood": boolean,
+  "foodQuery": string,
+  "autoTriggerRide": boolean,
+  "rideFrom": string,
+  "rideTo": string,
   "suggestedQueueItems": [
     {
       "rawText": string,
@@ -284,5 +315,10 @@ Return ONLY valid JSON:
         : undefined,
     newsQuery: parsed.newsQuery?.trim() || undefined,
     newsArticles,
+    autoTriggerFood: Boolean(parsed.autoTriggerFood && parsed.foodQuery),
+    foodQuery: parsed.foodQuery?.trim() || undefined,
+    autoTriggerRide: Boolean(parsed.autoTriggerRide),
+    rideFrom: parsed.rideFrom?.trim() || undefined,
+    rideTo: parsed.rideTo?.trim() || undefined,
   };
 }

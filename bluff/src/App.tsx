@@ -12,6 +12,8 @@ import { MultiItemQueuePanel } from './components/drilldown/MultiItemQueuePanel'
 import { HealthKeeperModal } from './components/health/HealthKeeperModal';
 import { TopHeader } from './components/layout/TopHeader';
 import { NewsPanel } from './components/news/NewsPanel';
+import { FoodPanel } from './components/food/FoodPanel';
+import { RidePanel } from './components/ride/RidePanel';
 import { ComparisonTable } from './components/results/ComparisonTable';
 import { BluffScoreModal } from './components/reviewer/BluffScoreModal';
 import { SearchHeroCard } from './components/search/SearchHeroCard';
@@ -92,6 +94,10 @@ export default function App() {
   const [homeResetSignal, setHomeResetSignal] = useState(0);
   const [incomingChatPrompt, setIncomingChatPrompt] = useState<{ id: number; text: string } | null>(null);
   const [newsPanelOpen, setNewsPanelOpen] = useState(false);
+  const [foodPanelOpen, setFoodPanelOpen] = useState(false);
+  const [ridePanelOpen, setRidePanelOpen] = useState(false);
+  const [rideInitialFrom, setRideInitialFrom] = useState('');
+  const [rideInitialTo, setRideInitialTo] = useState('');
   const [lastHealthEval, setLastHealthEval] = useState<null | {
     overallScorePct: number;
     pillars: { air: number; water: number; food: number; sleep: number };
@@ -132,6 +138,8 @@ export default function App() {
 
   useEffect(() => {
     setNewsPanelOpen(flow.activeVertical === 'news');
+    setFoodPanelOpen(flow.activeVertical === 'food');
+    setRidePanelOpen(flow.activeVertical === 'ride');
   }, [flow.activeVertical]);
 
   const requireLogin = (action: () => void) => {
@@ -212,8 +220,43 @@ export default function App() {
             <NewsPanel onClose={() => { setNewsPanelOpen(false); flow.resetToHome(); }} />
           )}
 
-          {/* Drill-down tiles — hidden when results are showing */}
-          {!newsPanelOpen && !flow.comparison && !flow.isComparing && flow.productQueue.length === 0 && (
+          {/* Food panel */}
+          {foodPanelOpen && authToken && (
+            <FoodPanel
+              authToken={authToken}
+              lat={flow.location.lat || 12.9716}
+              lon={flow.location.lon || 77.5946}
+              onClose={() => { setFoodPanelOpen(false); flow.resetToHome(); }}
+            />
+          )}
+          {foodPanelOpen && !authToken && (
+            <div className="w-full max-w-5xl mx-auto mt-5 rounded-2xl border border-[#00FF00]/25 bg-[#060905] px-6 py-8 text-center">
+              <p className="text-slate-300 text-sm mb-4">Please sign in to use Food comparison.</p>
+              <button type="button" onClick={() => { setFoodPanelOpen(false); flow.resetToHome(); setLoginRequiredOpen(true); }}
+                className="px-6 py-2.5 rounded-xl bg-[#00FF00] text-black text-sm font-semibold">Sign In</button>
+            </div>
+          )}
+
+          {/* Ride panel */}
+          {ridePanelOpen && authToken && (
+            <RidePanel
+              authToken={authToken}
+              city={flow.location.city || 'Chennai'}
+              initialFrom={rideInitialFrom}
+              initialTo={rideInitialTo}
+              onClose={() => { setRidePanelOpen(false); setRideInitialFrom(''); setRideInitialTo(''); flow.resetToHome(); }}
+            />
+          )}
+          {ridePanelOpen && !authToken && (
+            <div className="w-full max-w-5xl mx-auto mt-5 rounded-2xl border border-[#00FF00]/25 bg-[#060905] px-6 py-8 text-center">
+              <p className="text-slate-300 text-sm mb-4">Please sign in to use Ride comparison.</p>
+              <button type="button" onClick={() => { setRidePanelOpen(false); flow.resetToHome(); setLoginRequiredOpen(true); }}
+                className="px-6 py-2.5 rounded-xl bg-[#00FF00] text-black text-sm font-semibold">Sign In</button>
+            </div>
+          )}
+
+          {/* Drill-down tiles */}
+          {!newsPanelOpen && !foodPanelOpen && !ridePanelOpen && !flow.comparison && !flow.isComparing && flow.productQueue.length === 0 && (
             <CategoryDrilldownPanel
               activeVertical={flow.activeVertical}
               categories={flow.categoriesForVertical}
@@ -279,6 +322,16 @@ export default function App() {
           onCompareSuggestedProduct={flow.compareSuggestedProduct}
           onLoadQueueItems={flow.loadQueueItems}
           onTriggerDrilldown={flow.triggerDrilldownFromChat}
+          onTriggerFood={(query) => {
+            if (!currentUser) { setLoginRequiredOpen(true); return; }
+            flow.selectVertical('food');
+          }}
+          onTriggerRide={(from, to) => {
+            if (!currentUser) { setLoginRequiredOpen(true); return; }
+            setRideInitialFrom(from ?? '');
+            setRideInitialTo(to ?? '');
+            flow.selectVertical('ride');
+          }}
           requireLogin={!currentUser}
           onLoginRequired={() => setLoginRequiredOpen(true)}
           lastHealthEval={lastHealthEval}

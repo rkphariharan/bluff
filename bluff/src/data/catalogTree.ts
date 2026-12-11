@@ -20,14 +20,14 @@ export const VERTICALS: VerticalDefinition[] = [
   {
     id: 'food',
     label: 'Food',
-    active: false,
-    description: 'Coming Soon',
+    active: true,
+    description: 'Compare Swiggy and Zomato restaurants and delivery prices',
   },
   {
     id: 'ride',
     label: 'Ride-Hailing',
-    active: false,
-    description: 'Coming Soon',
+    active: true,
+    description: 'Compare Ola, Uber and Rapido fares',
   },
   {
     id: 'ticket',

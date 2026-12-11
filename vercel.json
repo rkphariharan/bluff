@@ -9,10 +9,11 @@
     "api/search/models.ts":         { "maxDuration": 30, "includeFiles": "bluff/**" },
     "api/news/search.ts":           { "maxDuration": 30, "includeFiles": "bluff/**" },
     "api/health-keeper/evaluate.ts":{ "maxDuration": 30, "includeFiles": "bluff/**" },
-    "api/health.ts":                { "maxDuration": 10, "includeFiles": "bluff/**" },
     "api/location/reverse.ts":      { "maxDuration": 10, "includeFiles": "bluff/**" },
     "api/product/details.ts":       { "maxDuration": 30, "includeFiles": "bluff/**" },
-    "api/auth/index.ts":            { "maxDuration": 10 }
+    "api/auth/index.ts":            { "maxDuration": 10 },
+    "api/food/index.ts":            { "maxDuration": 30, "includeFiles": "bluff/**" },
+    "api/ride/index.ts":            { "maxDuration": 30, "includeFiles": "bluff/**" }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },

@@ -1,6 +1,18 @@
 import { evaluateHealthKeeperBasic } from '../../bluff/server/services/healthService.ts';
+import { isAzureOpenAiConfigured } from '../../bluff/server/lib/llmClient.ts';
+import { isQuickCommerceApiConfigured } from '../../bluff/server/services/quickCommerceService.ts';
 
 export default async function handler(req: any, res: any) {
+  // GET /api/health — status check (merged from api/health.ts)
+  if (req.method === 'GET') {
+    return res.json({
+      status: 'ok',
+      service: 'bluff-api',
+      azureOpenAiConfigured: isAzureOpenAiConfigured(),
+      quickCommerceKeyConfigured: isQuickCommerceApiConfigured(),
+    });
+  }
+
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const body = req.body ?? {};

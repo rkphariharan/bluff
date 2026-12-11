@@ -225,6 +225,11 @@ export interface ChatAgentResponse {
   drilldownVertical?: 'ecom' | 'qcom';
   newsQuery?: string;
   newsArticles?: NewsArticle[];
+  autoTriggerFood?: boolean;
+  foodQuery?: string;
+  autoTriggerRide?: boolean;
+  rideFrom?: string;
+  rideTo?: string;
 }
 
 export interface MultimodalSearchResponse {
