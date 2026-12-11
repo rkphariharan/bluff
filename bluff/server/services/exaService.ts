@@ -94,41 +94,39 @@ async function deduplicateAndSummarise(articles: RawArticle[]): Promise<ExaNewsA
         allSources: Array<{ url: string; source: string }>;
       }>;
     }>({
-      systemInstruction: `You are a news editor. You get a list of news articles. Some articles cover the same story from different outlets (like CNN, BBC, NDTV all covering the same event).
+      systemInstruction: `You are a news editor. You get a list of news articles from various sources.
 
 Your job:
-1. Group articles that are about the same story or event.
-2. For each unique story, write ONE summary that covers all the key points from all the articles about that story.
-3. Pick the best article as the primary source (most complete, most reputable).
-4. List ALL outlets that covered this story in allSources.
+1. Group articles ONLY if they are literally about the exact same specific event or announcement (e.g. 3 outlets all reporting "Modi signs trade deal with EU on Dec 11").
+2. DO NOT group articles just because they are from the same country or same topic area. "India politics" and "India economy" are different stories.
+3. For each unique story, write ONE summary covering the key facts.
+4. Pick the best article as the primary source.
+5. List ALL outlets that covered this exact story in allSources.
 
 Rules for the summary:
-- Write in plain, simple English. Like you are telling a friend what happened.
-- No fancy words, no AI-sounding phrases like "delve", "leverage", "multifaceted".
-- EXACTLY 2 sentences. No more, no less.
-- Only include facts that are in the articles. Do not add anything extra.
-- Do not remove any important facts from the articles.
-- Do not change what happened or who said what.
+- Plain simple English, like telling a friend.
+- No AI phrases like "delve", "leverage", "multifaceted".
+- EXACTLY 2 sentences.
+- Only facts from the articles. Nothing extra.
+
+IMPORTANT: Return as many distinct stories as possible. If 14 articles cover 14 different topics, return 14 stories. Only merge if they are truly the same event.
 
 Return ONLY valid JSON:
 {
   "stories": [
     {
       "title": "clear simple headline",
-      "summary": "First sentence about what happened. Second sentence with key details or outcome.",
-      "primaryUrl": "url of best article",
+      "summary": "First sentence. Second sentence.",
+      "primaryUrl": "url",
       "primarySource": "source name",
-      "publishedDate": "ISO date string",
+      "publishedDate": "ISO date",
       "imageIndex": 0,
-      "allSources": [
-        { "url": "url1", "source": "CNN" },
-        { "url": "url2", "source": "BBC" }
-      ]
+      "allSources": [{"url": "url", "source": "name"}]
     }
   ]
 }`,
       userContent: `Articles:\n${JSON.stringify(payload, null, 2)}`,
-      maxTokens: 2000,
+      maxTokens: 3500,
     });
 
     return (result.stories ?? []).map((s) => ({
@@ -159,15 +157,56 @@ export async function searchNewsExa(query: string, numResults = 14): Promise<Exa
   const cached = getCached(query);
   if (cached) return cached;
 
-  const data = await exaPost('/search', {
-    query,
+  // Detect region from query to apply appropriate search strategy
+  const isIndia = /\bindia\b/i.test(query);
+  const isGlobal = /\bworld\b|\bglobal\b/i.test(query);
+
+  // Extract topic from query (e.g. "tech news India today" -> "tech")
+  const topicMatch = query.match(/^(\w+(?:\s+\w+)?)\s+news/i);
+  const topic = topicMatch ? topicMatch[1].trim() : query.replace(/\b(india|world|global|today|latest|trending|news)\b/gi, '').trim() || 'current events';
+
+  // Build a specific query that avoids roundup/digest pages
+  let searchQuery: string;
+  const excludeDomains: string[] = [];
+
+  if (isIndia) {
+    // For India: use specific topic + India, exclude known roundup-heavy domains
+    searchQuery = `${topic} India 2026`;
+    excludeDomains.push(
+      'indianexpress.com',
+      'thehindu.com',
+      'hindustantimes.com',
+      'timesofindia.com'
+    );
+  } else if (isGlobal) {
+    searchQuery = `${topic} world 2026`;
+  } else {
+    searchQuery = query;
+  }
+
+  const searchBody: Record<string, unknown> = {
+    query: searchQuery,
     numResults,
     type: 'neural',
     category: 'news',
-    contents: { text: { maxCharacters: 1200 } },
-  }) as { results?: Array<Record<string, unknown>> };
+    contents: { text: { maxCharacters: 800 } },
+  };
+  if (excludeDomains.length > 0) searchBody.excludeDomains = excludeDomains;
 
-  const results = data.results ?? [];
+  const data = await exaPost('/search', searchBody) as { results?: Array<Record<string, unknown>> };
+
+  // If India and we got < 6 results, retry without excludeDomains
+  let results = data.results ?? [];
+  if (isIndia && results.length < 6) {
+    const fallback = await exaPost('/search', {
+      query: searchQuery,
+      numResults,
+      type: 'neural',
+      category: 'news',
+      contents: { text: { maxCharacters: 800 } },
+    }) as { results?: Array<Record<string, unknown>> };
+    results = fallback.results ?? results;
+  }
 
   const raw: RawArticle[] = results.map((r) => {
     let source = String(r.author ?? '');

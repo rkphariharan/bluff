@@ -20,8 +20,16 @@ const AUTO_REFRESH_MS = 20 * 60 * 1000; // 20 minutes
 
 function buildQuery(region: Region, category: NewsCategory): string {
   const regionPart = region === 'india' ? 'India' : 'world';
-  const catPart = category === 'all' ? 'latest trending news' : `${category} news`;
-  return `${catPart} ${regionPart} today`;
+  const catMap: Record<NewsCategory, string> = {
+    all: 'top stories',
+    tech: 'technology',
+    politics: 'politics government',
+    business: 'business economy',
+    sports: 'sports',
+    entertainment: 'entertainment Bollywood',
+    science: 'science health',
+  };
+  return `${catMap[category]} news ${regionPart}`;
 }
 
 function formatDate(raw: string): string {

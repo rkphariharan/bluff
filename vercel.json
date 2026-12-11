@@ -12,9 +12,7 @@
     "api/health.ts":                { "maxDuration": 10, "includeFiles": "bluff/**" },
     "api/location/reverse.ts":      { "maxDuration": 10, "includeFiles": "bluff/**" },
     "api/product/details.ts":       { "maxDuration": 30, "includeFiles": "bluff/**" },
-    "api/auth/login.ts":            { "maxDuration": 10 },
-    "api/auth/signup.ts":           { "maxDuration": 10 },
-    "api/auth/me.ts":               { "maxDuration": 10 }
+    "api/auth/index.ts":            { "maxDuration": 10 }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
