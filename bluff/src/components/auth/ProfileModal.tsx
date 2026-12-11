@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Loader2, MapPin, X } from 'lucide-react';
 import type { IndianLocationPreset } from '../../data/indianLocations';
 import { loginDirectApi, signupDirectApi } from '../../services/api';
-import { signOutFirebase } from '../../services/firebaseClient';
 import type { BluffUser } from '../../types/bluff';
 
 interface ProfileModalProps {
@@ -163,9 +162,6 @@ export function ProfileModal({
               <button
                 type="button"
                 onClick={async () => {
-                  if (currentUser.provider === 'firebase') {
-                    await signOutFirebase();
-                  }
                   await onSignOut();
                   onClose();
                 }}

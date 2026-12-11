@@ -6,14 +6,24 @@ async function post(path: string, body: unknown): Promise<unknown> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
+  const text = await res.text();
+  if (text.trimStart().startsWith('<')) {
+    throw new Error('API server is not reachable. Make sure the backend is running.');
+  }
+  let data: any;
+  try { data = JSON.parse(text); } catch { throw new Error('Invalid response from server.'); }
   if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
   return data;
 }
 
 async function get(path: string): Promise<unknown> {
   const res = await fetch(path);
-  const data = await res.json();
+  const text = await res.text();
+  if (text.trimStart().startsWith('<')) {
+    throw new Error('API server is not reachable. Make sure the backend is running.');
+  }
+  let data: any;
+  try { data = JSON.parse(text); } catch { throw new Error('Invalid response from server.'); }
   if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
   return data;
 }

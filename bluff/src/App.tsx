@@ -5,6 +5,7 @@
 
 import { Analytics } from '@vercel/analytics/react';
 import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from 'react';
+import { ProfileModal } from './components/auth/ProfileModal';
 import { BluffChatPanel } from './components/chat/BluffChatPanel';
 import { CategoryDrilldownPanel } from './components/drilldown/CategoryDrilldownPanel';
 import { MultiItemQueuePanel } from './components/drilldown/MultiItemQueuePanel';
@@ -15,6 +16,7 @@ import { ComparisonTable } from './components/results/ComparisonTable';
 import { BluffScoreModal } from './components/reviewer/BluffScoreModal';
 import { SearchHeroCard } from './components/search/SearchHeroCard';
 import { useBluffFlow } from './hooks/useBluffFlow';
+import type { BluffUser } from './types/bluff';
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -49,20 +51,82 @@ class AppErrorBoundary extends Component<
   }
 }
 
+function LoginRequiredModal({
+  isOpen,
+  onClose,
+  onOpenProfile,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onOpenProfile: () => void;
+}) {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog" aria-modal="true">
+      <div className="w-full max-w-sm rounded-2xl border border-[#00FF00]/35 bg-[#060905] p-6 text-center">
+        <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-[#00FF00]/10 flex items-center justify-center">
+          <svg className="w-8 h-8 text-[#00FF00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+        </div>
+        <h2 className="text-lg font-semibold text-[#00FF00] mb-2">Login Required</h2>
+        <p className="text-sm text-slate-400 mb-6">
+          Please sign up or sign in to use BLUFF and compare prices across platforms.
+        </p>
+        <div className="flex gap-3">
+          <button type="button" onClick={onClose}
+            className="flex-1 min-h-[44px] rounded-xl border border-slate-700 text-slate-300 text-sm font-medium hover:bg-white/5 transition-colors">
+            Cancel
+          </button>
+          <button type="button" onClick={() => { onClose(); onOpenProfile(); }}
+            className="flex-1 min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] transition-colors">
+            Sign In / Sign Up
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
+  const [currentUser, setCurrentUser] = useState<BluffUser | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [healthKeeperOpen, setHealthKeeperOpen] = useState(false);
   const [reviewerOpen, setReviewerOpen] = useState(false);
+  const [loginRequiredOpen, setLoginRequiredOpen] = useState(false);
   const [homeResetSignal, setHomeResetSignal] = useState(0);
   const [incomingChatPrompt, setIncomingChatPrompt] = useState<{ id: number; text: string } | null>(null);
   const [newsPanelOpen, setNewsPanelOpen] = useState(false);
 
   const flow = useBluffFlow({
     onRedirectToChat: (promptText) => {
+      if (!currentUser) {
+        setLoginRequiredOpen(true);
+        return;
+      }
       setIncomingChatPrompt({ id: Date.now(), text: promptText });
     },
   });
 
-  // Open news panel when news vertical is selected
+  // Load saved session on mount
+  useEffect(() => {
+    const savedToken = localStorage.getItem('bluff_token');
+    const savedUser = localStorage.getItem('bluff_user');
+    if (savedToken && savedUser) {
+      try {
+        setAuthToken(savedToken);
+        setCurrentUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem('bluff_token');
+        localStorage.removeItem('bluff_user');
+      }
+    }
+  }, []);
+
+  // Open news panel when news vertical selected
   useEffect(() => {
     if (flow.activeVertical === 'news') {
       setNewsPanelOpen(true);
@@ -71,17 +135,46 @@ export default function App() {
     }
   }, [flow.activeVertical]);
 
+  const requireLogin = (action: () => void) => {
+    if (!currentUser) { setLoginRequiredOpen(true); return; }
+    action();
+  };
+
+  const handleOpenHealthKeeper = () => requireLogin(() => setHealthKeeperOpen(true));
+  const handleOpenReviewer = () => requireLogin(() => setReviewerOpen(true));
+
+  const handleBluffSubmit = (skipIntent: boolean, query?: string, vertical?: 'ecom' | 'qcom') => {
+    if (!currentUser) { setLoginRequiredOpen(true); return; }
+    void flow.handleBluffSubmit(skipIntent, query, vertical);
+  };
+
+  const handleSelectCategory = (cat: typeof flow.selectedCategory) => {
+    if (!currentUser) { setLoginRequiredOpen(true); return; }
+    flow.selectCategory(cat!);
+  };
+
+  const handleSelectBrandOrItem = (brand: string) => {
+    if (!currentUser) { setLoginRequiredOpen(true); return; }
+    flow.selectBrandOrItem(brand);
+  };
+
+  const handleSelectVertical = (v: Parameters<typeof flow.selectVertical>[0]) => {
+    if (!currentUser) { setLoginRequiredOpen(true); return; }
+    flow.selectVertical(v);
+  };
+
   return (
     <AppErrorBoundary>
       <Analytics />
       <div className="min-h-screen bg-black text-slate-100 flex flex-col">
         <TopHeader
-          userName={null}
-          onOpenProfile={() => {}}
-          onOpenHealthKeeper={() => setHealthKeeperOpen(true)}
-          onOpenReviewer={() => setReviewerOpen(true)}
+          userName={currentUser?.name ?? null}
+          onOpenProfile={() => setProfileOpen(true)}
+          onOpenHealthKeeper={handleOpenHealthKeeper}
+          onOpenReviewer={handleOpenReviewer}
           onGoHome={() => {
             flow.resetToHome();
+            setProfileOpen(false);
             setHealthKeeperOpen(false);
             setReviewerOpen(false);
             setNewsPanelOpen(false);
@@ -99,7 +192,7 @@ export default function App() {
             onRequestGps={flow.detectGpsLocation}
             onApplyPincode={(p) => { void flow.setCustomPincode(p); return true; }}
             activeVertical={flow.activeVertical}
-            onSelectVertical={flow.selectVertical}
+            onSelectVertical={handleSelectVertical}
             selectedCategoryLabel={flow.selectedCategory?.label}
             selectedBrand={flow.selectedBrand}
             selectedProductTypeLabel={flow.selectedProductType?.label}
@@ -108,7 +201,7 @@ export default function App() {
             filledSlots={flow.filledSlots}
             onRemoveToken={flow.removeToken}
             onClearSelection={flow.resetDrilldown}
-            onSubmit={(q, v) => { void flow.handleBluffSubmit(false, q, v); }}
+            onSubmit={(q, v) => handleBluffSubmit(false, q, v)}
             isBusy={flow.isAnalyzing || flow.isComparing}
           />
 
@@ -123,7 +216,7 @@ export default function App() {
             <NewsPanel onClose={() => { setNewsPanelOpen(false); flow.resetToHome(); }} />
           )}
 
-          {/* Drill-down tiles — hidden when news is open */}
+          {/* Drill-down tiles */}
           {!newsPanelOpen && (
             <CategoryDrilldownPanel
               activeVertical={flow.activeVertical}
@@ -137,17 +230,17 @@ export default function App() {
               intentResult={flow.intentResult}
               isCollapsed={flow.isDrilldownCollapsed}
               onExpand={flow.expandDrilldown}
-              onSelectCategory={flow.selectCategory}
-              onSelectBrandOrItem={flow.selectBrandOrItem}
-              onSelectProductType={flow.selectProductType}
-              onSelectModel={flow.selectModel}
-              onSelectVariant={flow.selectVariant}
-              onSelectSlotOption={(slot, val) => flow.selectIntentSlotOption(slot, val)}
-              onSkipSlot={(slot) => flow.skipIntentSlot(slot)}
+              onSelectCategory={handleSelectCategory}
+              onSelectBrandOrItem={handleSelectBrandOrItem}
+              onSelectProductType={(pt) => requireLogin(() => flow.selectProductType(pt))}
+              onSelectModel={(m) => requireLogin(() => flow.selectModel(m))}
+              onSelectVariant={(v) => requireLogin(() => flow.selectVariant(v))}
+              onSelectSlotOption={(slot, val) => requireLogin(() => { void flow.selectIntentSlotOption(slot, val); })}
+              onSkipSlot={(slot) => requireLogin(() => { void flow.skipIntentSlot(slot); })}
               onBack={flow.goBack}
               onReset={flow.resetDrilldown}
               onFocusSearchStrip={flow.focusSearchStrip}
-              onTriggerSearchWithSelection={() => flow.handleBluffSubmit(true)}
+              onTriggerSearchWithSelection={() => handleBluffSubmit(true)}
               compareMode={flow.compareMode}
               onSetCompareMode={flow.setCompareMode}
               basket={flow.basket}
@@ -171,7 +264,7 @@ export default function App() {
             />
           )}
 
-          {/* Comparison table — cross-platform or cross-product */}
+          {/* Comparison table */}
           <ComparisonTable
             comparison={flow.comparison}
             isLoading={flow.isComparing}
@@ -181,7 +274,7 @@ export default function App() {
         </main>
 
         <BluffChatPanel
-          userName={null}
+          userName={currentUser?.name ?? null}
           city={flow.location.city}
           pincode={flow.location.pincode}
           activeComparison={flow.comparison}
@@ -189,12 +282,43 @@ export default function App() {
           incomingPrompt={incomingChatPrompt}
           onCompareSuggestedProduct={flow.compareSuggestedProduct}
           onLoadQueueItems={flow.loadQueueItems}
-          requireLogin={false}
-          onLoginRequired={() => {}}
+          requireLogin={!currentUser}
+          onLoginRequired={() => setLoginRequiredOpen(true)}
+        />
+
+        <ProfileModal
+          isOpen={profileOpen}
+          currentUser={currentUser}
+          currentLocation={flow.location}
+          onAuthSuccess={(user, token) => {
+            setCurrentUser(user);
+            setAuthToken(token ?? null);
+            if (token) {
+              localStorage.setItem('bluff_token', token);
+              localStorage.setItem('bluff_user', JSON.stringify(user));
+            }
+            void flow.detectGpsLocation();
+          }}
+          onSignOut={async () => {
+            setCurrentUser(null);
+            setAuthToken(null);
+            localStorage.removeItem('bluff_token');
+            localStorage.removeItem('bluff_user');
+            // authToken used only for future authenticated API calls
+            void authToken;
+          }}
+          onRequestLocation={() => {}}
+          onClose={() => setProfileOpen(false)}
         />
 
         <HealthKeeperModal isOpen={healthKeeperOpen} onClose={() => setHealthKeeperOpen(false)} />
         <BluffScoreModal isOpen={reviewerOpen} onClose={() => setReviewerOpen(false)} />
+
+        <LoginRequiredModal
+          isOpen={loginRequiredOpen}
+          onClose={() => setLoginRequiredOpen(false)}
+          onOpenProfile={() => setProfileOpen(true)}
+        />
       </div>
     </AppErrorBoundary>
   );

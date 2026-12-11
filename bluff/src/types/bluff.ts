@@ -190,6 +190,11 @@ export interface BasketItem {
 }
 
 // News
+export interface NewsSource {
+  url: string;
+  source: string;
+}
+
 export interface NewsArticle {
   title: string;
   url: string;
@@ -197,6 +202,7 @@ export interface NewsArticle {
   source: string;
   summary: string;
   imageUrl?: string;
+  sources?: NewsSource[]; // all outlets that covered this story
 }
 
 export type CompareMode = 'cross-platform' | 'cross-product';
