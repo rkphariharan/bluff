@@ -46,6 +46,9 @@ interface CategoryDrilldownPanelProps {
   onJumpToBrandLevel: () => void;
 }
 
+// Cache for dynamic model results — keyed by brand+productType+vertical
+const modelCache = new Map<string, ProductModelNode[]>();
+
 // Dynamic model step — fetches models from LLM on mount
 function DynamicModelStep({
   brand,
@@ -79,13 +82,21 @@ function DynamicModelStep({
   const [models, setModels] = useState<ProductModelNode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Cross-platform multi-select: user picks multiple models to compare each across platforms
+  const [crossPlatformSelected, setCrossPlatformSelected] = useState<Set<string>>(new Set());
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
 
   const load = useCallback(async () => {
+    const cacheKey = `${brand}|${productType.label}|${vertical}`;
+    const cached = modelCache.get(cacheKey);
+    if (cached) { setModels(cached); setIsLoading(false); return; }
     setIsLoading(true);
     setError(null);
     try {
       const data = await fetchModelsApi(brand, productType.label, vertical) as Array<{ id: string; label: string; variants: string[]; variantPrompt: string }>;
-      setModels(data.map((m) => ({ id: m.id, label: m.label, variants: m.variants, variantPrompt: m.variantPrompt })));
+      const result = data.map((m) => ({ id: m.id, label: m.label, variants: m.variants, variantPrompt: m.variantPrompt }));
+      modelCache.set(cacheKey, result);
+      setModels(result);
     } catch {
       setError('Could not load models. Type in the search bar above.');
     } finally {
@@ -95,6 +106,16 @@ function DynamicModelStep({
 
   useEffect(() => { void load(); }, [load]);
 
+  const toggleCrossPlatform = (label: string) => {
+    setCrossPlatformSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(label)) next.delete(label); else next.add(label);
+      return next;
+    });
+  };
+
+  const activeCrossPlat = compareMode === 'cross-platform' && multiSelectMode;
+
   return (
     <>
       <section className="w-full max-w-5xl mx-auto mt-5 rounded-2xl border border-[#00FF00]/25 bg-[#060905] px-6 py-6 sm:px-8">
@@ -103,12 +124,25 @@ function DynamicModelStep({
           <p className="text-xs sm:text-sm text-slate-300">
             {brand} {productType.label}
             {isMultiSelect && <span className="ml-2 text-[#00FF00] font-medium">· Multi-select ON — tap to add to basket</span>}
+            {activeCrossPlat && <span className="ml-2 text-[#00FF00] font-medium">· Select multiple to compare across platforms</span>}
           </p>
-          {isMultiSelect && basket.length > 0 && (
-            <button type="button" onClick={onJumpToBrandLevel} className="text-xs text-[#00FF00] hover:underline shrink-0">
-              + Pick another brand
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {/* Cross-platform multi-select toggle */}
+            {compareMode === 'cross-platform' && !isMultiSelect && (
+              <button type="button"
+                onClick={() => { setMultiSelectMode((p) => !p); setCrossPlatformSelected(new Set()); }}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                  multiSelectMode ? 'border-[#00FF00] bg-[#00FF00] text-black' : 'border-white/20 text-slate-400 hover:border-[#00FF00]/50'
+                }`}>
+                {multiSelectMode ? 'Multi ON' : 'Multi-select'}
+              </button>
+            )}
+            {isMultiSelect && basket.length > 0 && (
+              <button type="button" onClick={onJumpToBrandLevel} className="text-xs text-[#00FF00] hover:underline shrink-0">
+                + Pick another brand
+              </button>
+            )}
+          </div>
         </div>
 
         {isLoading && (
@@ -126,19 +160,22 @@ function DynamicModelStep({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {models.map((model) => {
               const inBasket = basket.some((b) => b.query.toLowerCase().includes(model.label.toLowerCase()));
+              const inCrossPlat = crossPlatformSelected.has(model.label);
               return (
                 <button key={model.id} type="button"
                   onClick={() => {
                     if (isMultiSelect) {
                       if (!inBasket) onAddToBasket({ query: `${brand} ${model.label}`, vertical, category: category.label, brand });
+                    } else if (activeCrossPlat) {
+                      toggleCrossPlatform(model.label);
                     } else {
                       onSelectModel(model);
                     }
                   }}
                   className={`min-h-[48px] px-4 py-3 rounded-lg border text-sm font-medium transition-colors text-center inline-flex items-center justify-center gap-2 ${
-                    inBasket ? 'border-[#00FF00] bg-[#00FF00]/15 text-[#00FF00]' : 'border-[#00FF00]/25 bg-black text-slate-100 hover:border-[#00FF00] hover:bg-[#0d1508]'
+                    inBasket || inCrossPlat ? 'border-[#00FF00] bg-[#00FF00]/15 text-[#00FF00]' : 'border-[#00FF00]/25 bg-black text-slate-100 hover:border-[#00FF00] hover:bg-[#0d1508]'
                   }`}>
-                  {isMultiSelect && (inBasket ? <CheckSquare className="w-4 h-4 shrink-0" /> : <Square className="w-4 h-4 shrink-0 text-slate-500" />)}
+                  {(isMultiSelect || activeCrossPlat) && (inBasket || inCrossPlat ? <CheckSquare className="w-4 h-4 shrink-0" /> : <Square className="w-4 h-4 shrink-0 text-slate-500" />)}
                   {model.label}
                 </button>
               );
@@ -146,6 +183,30 @@ function DynamicModelStep({
             <button type="button" onClick={() => onFocusSearchStrip(`Looking for another ${brand} ${productType.label}? Type it above.`)}
               className="min-h-[48px] px-4 py-3 rounded-lg border border-dashed border-[#00FF00]/45 bg-[#091205] text-[#00FF00] text-sm font-medium hover:border-[#00FF00] hover:bg-[#0f1d07] transition-colors inline-flex items-center justify-center gap-2">
               <Search className="w-4 h-4" /><span>Other model · Search above</span>
+            </button>
+          </div>
+        )}
+
+        {/* Cross-platform multi-select: Compare selected button */}
+        {activeCrossPlat && crossPlatformSelected.size >= 2 && (
+          <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#00FF00]/40 bg-black px-4 py-3">
+            <div className="flex flex-wrap gap-2">
+              {Array.from(crossPlatformSelected).map((label) => (
+                <span key={label} className="px-2.5 py-1 rounded-md border border-[#00FF00]/40 bg-[#0d1508] text-xs text-slate-100">
+                  {brand} {label}
+                </span>
+              ))}
+            </div>
+            <button type="button"
+              onClick={() => {
+                Array.from(crossPlatformSelected).forEach((label) => {
+                  onAddToBasket({ query: `${brand} ${label}`, vertical, category: category.label, brand });
+                });
+                setCrossPlatformSelected(new Set());
+                setMultiSelectMode(false);
+              }}
+              className="px-4 py-1.5 rounded-lg bg-[#00FF00] text-black text-xs font-semibold hover:bg-[#a3ff1a] shrink-0">
+              Compare {crossPlatformSelected.size} products
             </button>
           </div>
         )}
@@ -421,6 +482,7 @@ export function CategoryDrilldownPanel({
 
   // Step 4: Model list — dynamic fetch from LLM
   if (!selectedModel) {
+    // Multi-select is ON for cross-product mode, OR when user explicitly enables it in cross-platform
     const isMultiSelect = compareMode === 'cross-product';
     return (
       <DynamicModelStep

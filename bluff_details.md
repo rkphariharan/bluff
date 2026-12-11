@@ -1,377 +1,490 @@
-# BLUFF — Full Product Details & Upgrade Roadmap
+# BLUFF — Product Source of Truth
 
-## What Bluff Is
+## What BLUFF Is
 
-An AI-powered consumer intelligence platform that helps users:
-- Compare prices across e-commerce, quick-commerce, food delivery, and ride platforms
-- Get AI-assisted product recommendations via chat and drill-down tiles
-- Read and leave product reviews (BluffScore)
-- Track daily habits (water, food, sleep, screen time, commute)
-- (Planned) Track mobile app usage at a high level
+BLUFF is an AI-powered consumer intelligence platform built for the Indian market. It helps users compare prices across e-commerce and quick-commerce platforms, explore products through guided drill-down tiles, get AI-assisted recommendations via conversational chat, read and leave product reviews (BluffScore), track daily health habits (Health Keeper), and stay updated with curated news.
+
+The core idea: instead of switching between 10+ apps to find the best deal, BLUFF brings everything into one place — search, compare, decide.
+
+**Tagline:** One search. Best deal. Across every app.
+**Company:** verssaIA (Chennai)
+**Live URL:** https://bluff.verssaia.com
 
 ---
 
-## Current Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
 | Frontend | React 19 + TypeScript + Vite + TailwindCSS 4 |
-| Backend | Express.js + TypeScript (tsx) |
+| Backend | Express.js + TypeScript (tsx) — local dev |
+| Serverless | Vercel Serverless Functions (production) |
 | Database | MongoDB Atlas |
-| AI/LLM | Google Gemini API (`@google/genai`) + APInex fallback |
-| Auth | Custom JWT (30-day sessions) |
-| Hosting | Vercel |
-| Price Data | QuickCommerceAPI (Blinkit, Zepto, Instamart, Amazon, Flipkart) |
-| Price Fallback | Gemini + Google Search Grounding |
+| Primary LLM | Azure OpenAI (gpt-4o) |
+| Price Data | QuickCommerceAPI (primary) → Azure OpenAI fallback |
+| News & Product Details | Exa.ai |
+| Auth | Custom JWT (30-day sessions) + MongoDB |
+| Hosting | Vercel (Hobby plan — max 12 serverless functions) |
 
 ---
 
-## Current Features
-
-### 1. Search & Price Comparison
-- User types or selects a product
-- `useBluffFlow` hook manages the full state machine
-- `/api/intent/analyze` → Gemini parses intent, detects category/brand/vertical
-- `/api/search/compare` → QuickCommerceAPI (primary) or Gemini grounding (fallback)
-- Results shown in `ComparisonTable` with platform offers, prices, variants, ETAs
-
-### 2. Category Drill-Down
-- Top-down navigation: Vertical → Category → Brand → Product Type → Model → Variant
-- Tile-based UI in `CategoryDrilldownPanel`
-- Catalog defined in `catalogTree.ts`
-
-### 3. Multi-Item Queue
-- User can compare multiple products at once
-- Each item gets its own comparison card
-- Missing slots (size, color, etc.) shown as tiles to fill
-
-### 4. Agentic Chat (BluffChatPanel)
-- Conversational AI powered by Gemini via `chatAgentService.ts`
-- Understands multi-product requests, broken keywords
-- Can trigger price comparison directly from chat
-- Suggests queue items with missing slot tiles
-
-### 5. Multimodal Search
-- Voice search: audio → Gemini → recognized product text
-- Image search: photo → Gemini vision → recognized product
-- `/api/search/multimodal`
-
-### 6. BluffScore (Reviewer)
-- Users leave product reviews
-- Other users can view community reviews before buying
-- `BluffScoreModal` component
-
-### 7. Health Keeper
-- Daily check-in: water, food, sleep, screen time, commute, AC hours
-- Gemini evaluates and gives a health score with suggestions
-- `/api/health-keeper/evaluate`
-
-### 8. Auth
-- Mobile number + OTP flow (OTP logged to console, SMS TODO)
-- JWT token, 30-day session
-- Stored in localStorage
-- Firebase auth also wired in App.tsx (dual path — Google sign-in)
-
-### 9. Location
-- GPS detection via browser geolocation
-- Manual pincode entry
-- Reverse geocode via `/api/location/reverse`
-
----
-
-## Finalized Upgrades
-
----
-
-### UPGRADE 1 — Replace APInex with Azure OpenAI
-
-**Decision:** Remove APInex. Use Azure OpenAI as primary LLM. Keep Gemini as secondary/fallback (silent for now, can be re-enabled).
-
-**Why:** Azure OpenAI gives a stable, enterprise-grade API. APInex was a free workaround.
-
-**What changes:**
-- `llmClient.ts` — add Azure OpenAI client alongside existing Gemini client
-- New env vars: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_DEPLOYMENT`
-- `generateStructuredJson()` — Azure OpenAI becomes primary, Gemini becomes silent fallback
-- `groundingService.ts` — stays on Gemini (needs Google Search grounding, Azure can't do this)
-- APInex models list and `callApinexChat()` function removed
-
-**Architecture after change:**
-```
-generateStructuredJson()
-  → Azure OpenAI (primary)
-  → Gemini (fallback, silent for now)
-
-comparePlatformPrices() (groundingService)
-  → Gemini only (Google Search grounding required)
-```
-
-**Feasibility:** ✅ Straightforward. Same interface, different API client.
-
----
-
-### UPGRADE 2 — Mobile App (React Native / Expo)
-
-**Decision:** Build a React Native / Expo mobile frontend using the exact same Express backend.
-
-**Why:** Required for food and ride integrations (need on-device session storage for Swiggy/Zomato/Uber auth tokens).
-
-**What stays the same:**
-- Entire Express backend (`server.ts`, all routes, all services)
-- MongoDB Atlas database
-- All `/api/*` endpoints
-- Auth system
-
-**What gets built new:**
-- React Native / Expo frontend (separate repo or `bluff/mobile/` folder)
-- Same screens: Search, Drill-down, Comparison, Chat, BluffScore, Health Keeper, Profile
-- Voice input via `expo-av` or Azure Speech SDK
-- Deep-link support for ride/food app handoff
-
-**Food & Ride Integration (Comparify-style):**
-- User enters mobile number inside Bluff → Bluff sends OTP request to Swiggy/Zomato/Uber internal auth endpoint
-- User enters OTP → provider returns auth token
-- Token stored securely on device (not sent to Bluff backend)
-- Bluff app uses token to call provider's internal APIs for live prices, menus, cart totals
-- After comparison, deep-link opens the selected provider's app
-
-**Important:** This uses provider internal/private APIs (reverse-engineered from their apps). This is what Comparify does. Risks: provider ToS violation, API changes breaking integration, session expiry handling needed.
-
-**New categories enabled by mobile app:**
-
-| Category | Platforms | Method |
-|---|---|---|
-| Food Delivery | Swiggy, Zomato | OTP auth → internal API |
-| Ride Booking | Uber, Ola, Rapido | OTP auth → internal API (Rapido may not need auth) |
-
-**Feasibility:** ✅ Technically possible. Legal risk exists with private APIs. Start with one platform (Swiggy food) to validate.
-
----
-
-### UPGRADE 3 — Android Assistant App (Not a Traditional Mobile App)
-
-**Decision:** Bluff is NOT a traditional mobile app. It behaves like an Android system assistant — similar to how Gemini, Bixby, or Moto Actions work.
-
-**How it feels to the user:**
-- User downloads Bluff APK from the Bluff website
-- Installs it (one-time "allow unknown sources" prompt from Android)
-- Bluff registers as an **Android Assistant**
-- Long press home button / side button → Bluff wakes up as a **full-screen overlay** on top of whatever the user is doing
-- Voice or text interface appears — user interacts, gets results, dismisses
-- Goes back to what they were doing — no app switching needed
-
-**Two interaction modes inside the overlay:**
-- **Assistant mode (default):** Full-screen voice/text AI interface — animated Bluff orb, waveform, live transcript, spoken responses
-- **Normal mode:** Full Bluff interface — search bar, tiles, drill-down, comparison table, chat
-
-**"Hey Bluff" wake word:** Possible via always-on mic permission. Battery-heavy. Not in first version — use button trigger first.
-
-**Android APIs used:**
-- `VoiceInteractionService` — registers Bluff as system assistant
-- `ACTION_ASSIST` intent — triggered by home button long press
-- `SYSTEM_ALERT_WINDOW` — draws overlay over other apps
-- Requires native Android (Kotlin) code alongside React Native
-
-**Voice pipeline:**
-```
-User speaks
-  → Azure Speech-to-Text (free F0: 5 hrs/month)
-  → Azure OpenAI (intent + agent)
-  → Bluff backend APIs (search, compare, chat)
-  → Azure Text-to-Speech (free F0: 500K chars/month)
-  → Bluff speaks back
-```
-
-**Feasibility:** ✅ Fully feasible. This is exactly how Gemini and Bixby work on Android.
-
----
-
-### UPGRADE 4 — Exa.ai Integration
-
-**Decision:** Use Exa for two specific purposes only:
-1. **News category** — fetch Indian and global news articles
-2. **Product detail backup** — when user wants more details about a product beyond what QuickCommerceAPI returns
-
-**NOT replacing:** QuickCommerceAPI for ecom/qcom price data. Gemini grounding for price fallback.
-
-**New backend service:** `exaService.ts`
-
-```typescript
-// Two functions:
-searchNewsExa(query, options)       // for News category
-getProductDetailsExa(productName)   // for deep product info
-```
-
-**New API endpoint:** `/api/news/search` → calls Exa news search
-
-**Exa pricing:** $10 free credits/month on signup. Lite search $4/1000 requests.
-
-**News category UI:** New vertical tile "News" in the app. User searches → Exa returns articles → displayed as news cards with title, source, date, summary.
-
-**Product detail backup:** When user taps "More Details" on a comparison result → Exa fetches specs, reviews, expert opinions from across the web.
-
-**Feasibility:** ✅ Easy to add. Exa has a clean REST API. Low effort, high value for news.
-
----
-
-## Full Category Coverage (After All Upgrades)
-
-| Category | Vertical ID | Data Source | Auth Required | Status |
-|---|---|---|---|---|
-| E-commerce | `ecom` | QuickCommerceAPI (Amazon, Flipkart, Myntra, Meesho) | No | ✅ Live |
-| Quick Commerce | `qcom` | QuickCommerceAPI (Blinkit, Zepto, Instamart, BigBasket, JioMart) | No | ✅ Live |
-| Food Delivery | `food` | Swiggy + Zomato internal APIs | Yes (OTP) | 🔲 Mobile app needed |
-| Ride Booking | `ride` | Uber + Ola + Rapido internal APIs | Yes (OTP, Rapido maybe no) | 🔲 Mobile app needed |
-| News | `news` | Exa.ai search API | No | 🔲 Exa integration needed |
-| Ticket Booking | `ticket` | BookMyShow, IRCTC (TBD) | TBD | 🔲 Future |
-| Media | `media` | TBD | TBD | 🔲 Future |
-
----
-
-## Architecture After All Upgrades
-
-```
-BLUFF MOBILE APP (React Native / Expo)
-  ↓
-  Normal Mode: Search tiles, drill-down, comparison table
-  Assistant Mode: Voice/text AI interface (Siri-like)
-  ↓
-  Azure Speech STT/TTS (voice pipeline)
-
-BLUFF BACKEND (Express.js on Vercel / AWS)
-  ↓
-  /api/intent/analyze      → Azure OpenAI (primary) → Gemini (fallback)
-  /api/search/compare      → QuickCommerceAPI → Gemini grounding fallback
-  /api/chat                → Azure OpenAI
-  /api/food/compare        → Swiggy + Zomato internal APIs (user token on device)
-  /api/ride/compare        → Uber + Ola + Rapido internal APIs (user token on device)
-  /api/news/search         → Exa.ai
-  /api/search/multimodal   → Gemini vision
-  /api/health-keeper/...   → Azure OpenAI
-  /api/auth/*              → MongoDB Atlas (JWT)
-  /api/location/reverse    → OpenStreetMap Nominatim
-
-DATA SOURCES
-  QuickCommerceAPI    → ecom + qcom live prices
-  Gemini Grounding    → ecom + qcom fallback (Google Search)
-  Exa.ai              → news + product detail enrichment
-  Swiggy internal     → food prices, menus, cart totals (mobile only)
-  Zomato internal     → food prices, menus, cart totals (mobile only)
-  Uber internal       → ride fare estimates (mobile only)
-  Ola internal        → ride fare estimates (mobile only)
-  Rapido internal     → ride fare estimates (mobile only)
-
-DATABASE
-  MongoDB Atlas
-    users, chat_sessions, chat_messages
-    health_logs, reviews, user_interactions
-    search_history, unstructured_data
-```
-
----
-
-## Implementation Priority Order
-
-| Priority | Task | Effort | Impact |
-|---|---|---|---|
-| 1 | Replace APInex with Azure OpenAI in `llmClient.ts` | Low | Stable LLM |
-| 2 | Mature & fine-tune agents (chat, intent, comparison) | Medium | Better AI quality |
-| 3 | Add Exa news service + `/api/news/search` endpoint | Low | New category |
-| 4 | Build React Native / Expo mobile frontend | High | Food + Ride unlock |
-| 5 | Add Android Assistant overlay + `VoiceInteractionService` | Medium | Assistant UX |
-| 6 | Add Azure Speech voice pipeline | Medium | Voice interaction |
-| 7 | Integrate Swiggy food (OTP auth + internal API) | High | Food category |
-| 8 | Integrate Uber/Ola/Rapido ride (OTP auth + internal API) | High | Ride category |
-| 9 | APK hosted on Bluff website for download | Low | Distribution |
-| 10 | Play Store submission (optional, later) | Medium | Wider reach |
-
----
-
-## APK Distribution Flow
-
-```
-1. Build with Expo EAS
-   → npm install -g eas-cli
-   → eas build --platform android --profile preview
-   → Expo cloud builds the .apk file
-
-2. Host APK on Bluff website
-   → Upload .apk to your server / S3 / Vercel
-   → Add a download button on bluff website
-
-3. User installs
-   → User visits Bluff website on Android
-   → Taps Download Bluff
-   → Android prompts: "Allow install from unknown sources" → Allow (one-time)
-   → APK installs like any app
-
-4. User registers
-   → Opens Bluff
-   → Enters mobile number → OTP → registered
-   → Ready to use
-
-5. Updates
-   → Upload new APK to website
-   → App can check version on launch and prompt user to re-download
-   → No Play Store review delay
-```
-
-**Tool needed:** `eas-cli` (Expo Application Services) — free tier available.
-
----
-
-## Environment Variables (Current + New)
+## Environment Variables
 
 ```env
-# Existing
-MONGODB_URI=
-GEMINI_API_KEY=                    # keep, used for grounding
-QUICKCOMMERCE_API_KEY=
-BLUFF_SESSION_SECRET=
+AZURE_OPENAI_ENDPOINT=https://pmi1.openai.azure.com/
+AZURE_OPENAI_API_KEY=<key>
+AZURE_OPENAI_DEPLOYMENT=gpt-4o
 
-# Remove
-APINEX_API_KEY=                    # being replaced
+QUICKCOMMERCE_API_KEY=<key>
+EXA_API_KEY=<key>
 
-# Add
-AZURE_OPENAI_ENDPOINT=             # e.g. https://your-resource.openai.azure.com
-AZURE_OPENAI_API_KEY=
-AZURE_OPENAI_DEPLOYMENT=           # e.g. gpt-4o
-AZURE_SPEECH_KEY=                  # for voice pipeline (mobile)
-AZURE_SPEECH_REGION=               # e.g. eastus
-EXA_API_KEY=                       # for news + product detail
+MONGODB_URI=mongodb+srv://...
+BLUFF_SESSION_SECRET=<secret>
 ```
 
 ---
 
-## Key Files Reference
+## Project Structure
 
-| File | Purpose |
-|---|---|
-| `server.ts` | Express server entry, MongoDB init |
-| `bluff/server/routes/bluffRoutes.ts` | All API endpoints |
-| `bluff/server/lib/llmClient.ts` | LLM abstraction (APInex → Azure OpenAI) |
-| `bluff/server/lib/geminiClient.ts` | Gemini client (keep for grounding) |
-| `bluff/server/services/chatAgentService.ts` | AI chat agent |
-| `bluff/server/services/groundingService.ts` | Gemini grounding price search |
-| `bluff/server/services/quickCommerceService.ts` | QuickCommerceAPI integration |
-| `bluff/server/services/intentService.ts` | Search intent analysis |
-| `bluff/server/services/authService.ts` | JWT auth, signup/login |
-| `bluff/server/services/mongoService.ts` | MongoDB operations |
-| `bluff/server/services/multimodalService.ts` | Voice + image search |
-| `bluff/server/services/healthService.ts` | Health Keeper evaluation |
-| `bluff/src/hooks/useBluffFlow.ts` | Frontend state machine |
-| `bluff/src/services/api.ts` | Frontend API calls (stubs need implementing) |
-| `bluff/src/types/bluff.ts` | All TypeScript types |
-| `bluff/src/App.tsx` | Root component, auth state, modal orchestration |
+```
+/
+├── server.ts                          # Express entry (local dev only)
+├── src/main.tsx                       # React mount
+├── src/index.css                      # TailwindCSS v4 dark-neon theme
+├── api/                               # Vercel serverless functions (production)
+│   ├── auth/index.ts                  # signup + login + me (merged, 1 function)
+│   ├── chat/index.ts                  # POST /api/chat
+│   ├── intent/analyze.ts              # POST /api/intent/analyze
+│   ├── search/compare.ts              # POST /api/search/compare
+│   ├── search/multimodal.ts           # POST /api/search/multimodal
+│   ├── search/models.ts               # POST /api/search/models
+│   ├── news/search.ts                 # GET /api/news/search
+│   ├── product/details.ts             # GET /api/product/details
+│   ├── health-keeper/evaluate.ts      # POST /api/health-keeper/evaluate
+│   ├── health.ts                      # GET /api/health (status check)
+│   └── location/reverse.ts            # GET /api/location/reverse
+└── bluff/
+    ├── server/
+    │   ├── lib/
+    │   │   └── llmClient.ts           # Azure OpenAI client + generateStructuredJson()
+    │   ├── routes/bluffRoutes.ts      # Express routes (local dev)
+    │   └── services/
+    │       ├── intentService.ts       # Search intent analysis
+    │       ├── chatAgentService.ts    # Conversational AI agent
+    │       ├── quickCommerceService.ts# QCAPI integration + LLM curation
+    │       ├── groundingService.ts    # Azure OpenAI fallback pricing
+    │       ├── modelsService.ts       # Dynamic product model fetching
+    │       ├── exaService.ts          # News + product detail enrichment
+    │       ├── multimodalService.ts   # Voice + image search
+    │       ├── healthService.ts       # Health Keeper evaluation
+    │       ├── authService.ts         # JWT auth
+    │       ├── mongoService.ts        # MongoDB operations
+    │       └── locationService.ts     # Reverse geocoding
+    └── src/
+        ├── App.tsx                    # Root component + state orchestration
+        ├── types/bluff.ts             # All TypeScript types
+        ├── data/
+        │   ├── catalogTree.ts         # Hardcoded category/brand catalog
+        │   └── indianLocations.ts     # City/pincode presets
+        ├── hooks/useBluffFlow.ts      # Main frontend state machine
+        ├── services/api.ts            # Frontend API call wrappers
+        └── components/
+            ├── search/SearchHeroCard.tsx
+            ├── drilldown/CategoryDrilldownPanel.tsx
+            ├── drilldown/MultiItemQueuePanel.tsx
+            ├── results/ComparisonTable.tsx
+            ├── chat/BluffChatPanel.tsx
+            ├── news/NewsPanel.tsx
+            ├── health/HealthKeeperModal.tsx
+            ├── reviewer/BluffScoreModal.tsx
+            ├── auth/ProfileModal.tsx
+            ├── layout/TopHeader.tsx
+            └── location/LocationPromptModal.tsx
+```
 
 ---
 
-## Known Issues to Fix
+## Vercel Function Limit
 
-1. `bluff/src/services/api.ts` — `reverseGeocodeApi`, `analyzeIntentApi`, `comparePricesApi`, `sendBluffChatApi`, `multimodalSearchApi`, `evaluateHealthKeeperApi` are all stubs throwing "Not implemented yet". These need to be implemented for the web app to work end-to-end.
+Vercel Hobby plan allows max **12 serverless functions**. Current count: **11**.
 
-2. Auth has no actual OTP SMS sending — OTP is only logged to console. Need MSG91 or similar SMS gateway for production.
+| Function | Route |
+|---|---|
+| api/auth/index.ts | /api/auth/signup, /api/auth/login, /api/auth/me |
+| api/chat/index.ts | /api/chat |
+| api/intent/analyze.ts | /api/intent/analyze |
+| api/search/compare.ts | /api/search/compare |
+| api/search/multimodal.ts | /api/search/multimodal |
+| api/search/models.ts | /api/search/models |
+| api/news/search.ts | /api/news/search |
+| api/product/details.ts | /api/product/details |
+| api/health-keeper/evaluate.ts | /api/health-keeper/evaluate |
+| api/health.ts | /api/health |
+| api/location/reverse.ts | /api/location/reverse |
 
-3. Dual auth paths (Firebase + custom JWT) in `App.tsx` — needs cleanup once mobile app is decided as primary.
+Auth was merged from 3 separate files (login.ts, signup.ts, me.ts) into one index.ts that routes by URL path to stay under the limit.
 
-4. `api.ts` stubs mean the web frontend currently only works for auth (signup/login). All search/compare/chat calls will throw errors.
+**Rule:** Any new API endpoint must replace an existing one or the auth/health functions must be further merged. Do not exceed 12.
+
+---
+
+## Core Features & How They Work
+
+### 1. Search Strip
+
+User types a product keyword (broken or complete) in the search bar and taps **Bluff**.
+
+**Flow:**
+```
+User types "galaxy s25" → taps Bluff
+  → POST /api/intent/analyze
+    → Azure OpenAI parses intent
+    → Returns: normalizedProduct, detectedVertical, detectedCategory,
+               detectedBrand, missingSlots[], composedQuery, queryMode
+  → If queryMode = "chat" → redirects to BluffChat
+  → If missingSlots present → shows slot tiles for user to fill
+  → Once slots filled or skipped → POST /api/search/compare
+    → QuickCommerceAPI (if configured) → live prices, images, variants
+    → LLM curation pass (ecom only) → filters accessory junk
+    → If QCAPI not configured → Azure OpenAI estimates
+  → ComparisonTable rendered
+```
+
+**Multi-item queue:** If user types "keyboard, milk, butter" (multiple items), intent engine returns `queueItems[]` instead of a single product. Each item gets its own card in `MultiItemQueuePanel`. Complete items auto-compare immediately. Incomplete items show slot tiles.
+
+**Comparison cache:** Results are cached in a `useRef` Map keyed by `query|vertical|pincode`. Same product searched again within the session is served from cache — no API call.
+
+---
+
+### 2. Category Drill-Down Tiles
+
+Top-down navigation without typing:
+
+```
+Vertical tab (Ecom / Qcom)
+  → Category tiles (Electronics, Dairy & Bakery, Home & Kitchen...)
+    → Brand tiles (Samsung, Apple, Amul...)
+      → Product Type tiles (Smartphones, Washing Machines, Butter...)
+        → Model tiles [DYNAMIC — fetched from LLM]
+          → Variant tiles (128GB, 256GB, Front Load, Top Load...)
+            → auto-triggers compare
+```
+
+**Hardcoded part:** Vertical → Category → Brand → Product Type. Defined in `catalogTree.ts`.
+
+**Dynamic part:** After Product Type is selected, `DynamicModelStep` component calls `POST /api/search/models` → `modelsService.ts` → Azure OpenAI returns current model lineup for that brand+productType in India (e.g. Apple iPhone → [iPhone 16, iPhone 16 Pro, iPhone 17, iPhone 17 Pro Max...]). Results are cached in a module-level `Map` keyed by `brand|productType|vertical` — going back and forward does not re-call the API.
+
+**QCOM flow:** For quick commerce (grocery/dairy), drill-down goes Vertical → Category → Brand → directly to compare (no product type / model step needed). QCAPI returns live stock and prices by pincode.
+
+**Strip ↔ Tile sync (bidirectional):**
+- Strip → Tiles: When user types and hits Bluff, intent analysis detects brand/category and auto-selects matching tiles (`syncStripToTiles`)
+- Tiles → Strip: Selected tokens appear as chips on the strip (brand, model, variant)
+
+---
+
+### 3. QuickCommerceAPI Integration
+
+**Ecom platforms:** Amazon, Flipkart, Myntra, Meesho, Nykaa, Ajio
+
+**Qcom platforms:** BlinkIt, Zepto, Swiggy (Instamart), BigBasket, JioMart, DMart
+
+**Key behaviours:**
+- **Ecom query cleaning:** Before sending to QCAPI, verbose RAM/storage specs are stripped from the query (e.g. "Samsung Galaxy S23+ 8GB RAM + 256GB Storage" → "Samsung Galaxy S23+"). This prevents QCAPI from returning zero results for over-specified queries.
+- **Qcom — no LLM curation:** Grocery items don't have accessory junk. LLM curation (which filters accessories) is skipped entirely for qcom. This was the root cause of qcom returning 0 results — the LLM was incorrectly filtering out "Salted Butter" as not matching "Amul Butter 500g".
+- **Ecom — LLM curation:** For electronics/apparel, `curateListingsWithGemini()` runs after QCAPI to filter out phone cases, screen guards, cables etc. when user searched for the actual device.
+- **Location:** Qcom uses exact pincode (darkstore availability is pincode-specific). Ecom uses city-level lat/lon (national delivery, pincode less critical).
+- **Fallback:** If QCAPI is not configured, `groundingService.ts` uses Azure OpenAI to estimate prices from training knowledge.
+
+---
+
+### 4. Multi-Product Comparison
+
+**Cross-platform (default):** One product compared across all platforms. Single `ComparisonTable` with per-platform rows. Each row is expandable to show color/variant options.
+
+**Cross-product:** Multiple products compared, each with its own collapsible table card. User selects "Cross-Product" mode toggle, then picks multiple models from the tile drill-down. After adding first product to basket:
+- Same brand → returns to model level (pick another model from same brand)
+- Different brand → returns to brand level (pick a different brand)
+
+**Multi-select in tiles:** At the model tile step, a "Multi-select" toggle appears. When ON, tapping tiles adds them to a selection set. A "Compare N products" button appears once 2+ are selected. This works in both cross-platform and cross-product modes.
+
+**Collapsible cards:** Each product in a multi-product comparison is shown as a tile (minimized by default, showing product name + best price). Tap to expand the full platform comparison table. Tap again to minimize. Each card has a close button.
+
+---
+
+### 5. Agent Bluff (Chat)
+
+Conversational AI powered by Azure OpenAI via `chatAgentService.ts`.
+
+**What it can answer:**
+- Any consumer product specs, features, comparisons (uses LLM training knowledge directly)
+- Price estimates and value-for-money opinions
+- Indian e-commerce platform info
+- Health Keeper results (if user has done a check-in — score, pillars, suggestions)
+- Product reviews (from BluffScore data)
+- Greetings
+
+**What it denies:** Coding, math, politics, weather, jokes, general trivia, medical advice unrelated to products. Responds with one polite sentence redirecting to products.
+
+**Drill-down trigger:** When user asks about a brand+product type to explore (e.g. "tell me about Samsung washing machine"), the LLM sets `autoTriggerDrilldown: true` with `drilldownBrand`, `drilldownCategory`, `drilldownVertical`. The chat minimizes to button, the home screen loads the drill-down tiles at the correct brand+category level. Chat session is preserved — user can reopen and continue.
+
+**Exa fallback for deep specs:** When user asks very specific technical specs the LLM is uncertain about (e.g. exact RPM of a specific washing machine model), LLM sets `needsExaFallback: true`. The service calls `getProductDetailsExa()` and appends web-sourced spec info to the reply.
+
+**Context passed to every chat message:**
+- Last 10 conversation turns
+- Active comparison table on screen (query, summary, top 5 offers with prices/ETAs)
+- Last Health Keeper evaluation (score, pillars, suggestions)
+- Recent BluffScore reviews (product name, rating, review text)
+- User name, city, pincode
+
+**Session persistence:** Active chat session (sessionId + messages) is saved to `localStorage` on every message. When user closes and reopens the chat, the same session resumes. The Agent Bluff button shows message count when session has messages. "New" button starts a fresh session (old one moves to History).
+
+**Chat history:** Up to 25 sessions stored in `localStorage`. Accessible via History tab. Sessions auto-save on every message and on new chat start.
+
+**Multi-item queue from chat:** When user lists multiple products to compare (e.g. "compare prices for keyboard, milk, butter"), LLM returns `suggestedQueueItems[]`. Chat closes, home screen loads the multi-item queue panel with each product as a card.
+
+---
+
+### 6. News Panel
+
+Triggered by selecting the **News** vertical tab.
+
+**Regions:** India 🇮🇳 / Global 🌍 toggle.
+
+**Categories:** All, Tech, Politics, Business, Sports, Entertainment, Science.
+
+**How it works:**
+```
+User selects India + Tech
+  → buildQuery() → "technology news India"
+  → GET /api/news/search?q=technology+news+India
+    → exaService.searchNewsExa()
+      → Exa neural search (20 results)
+      → excludeDomains for India (indianexpress, thehindu, hindustantimes, timesofindia)
+        to avoid daily digest/roundup pages and get individual story articles
+      → Fallback: if < 6 results, retry without excludeDomains
+      → deduplicateAndSummarise() → Azure OpenAI groups same-event articles,
+        writes 2-sentence plain-English summaries, lists all outlets per story
+      → Sort latest-first by publishedDate
+      → Deduplicate images (same image URL not shown twice)
+      → Cache result for 20 minutes
+  → NewsPanel renders article cards
+```
+
+**Incremental fetch:** On subsequent fetches (after cache expires), `startPublishedDate` is passed to Exa so only articles newer than the last fetch are retrieved. New articles are merged with existing cached ones (deduped by URL, re-sorted latest-first, max 30 stories kept).
+
+**Client-side cache:** `NewsPanel` uses a `useRef` Map keyed by query string. Switching between India/Global or category tabs serves from client cache instantly — no API call. Only first load or manual refresh hits the server.
+
+**Article display:**
+- Collapsed: thumbnail image (16×16), title, 2-line summary, source count, date
+- Expanded: full-width article image, full summary, all outlet source buttons (click to open original article)
+
+**Auto-refresh:** Every 20 minutes in background.
+
+---
+
+### 7. Health Keeper
+
+Daily health check-in modal. Tracks: water intake, food (home-cooked vs outside, restaurant tier), commute mode/duration, sleep (from/to time + quality rating), screen time (device type, from/to), physical activity (type, from/to).
+
+**Scoring:** Local calculation based on entries — water (max 20pts), food (max 30pts), sleep (max 35pts + quality bonus 10pts). Score 0–100.
+
+**LLM evaluation:** `POST /api/health-keeper/evaluate` → Azure OpenAI evaluates the full check-in and returns `overallScorePct`, pillar scores (air, water, food, sleep), `screenBalanceNote`, `summary`, `suggestions[]`, `disclaimer`.
+
+**Chat integration:** After a health check-in, the evaluation result (score, pillars, summary, suggestions) is passed to every chat message as context. User can ask Agent Bluff follow-up questions about their health score ("why is my water score low?", "what should I eat?") and get direct answers.
+
+---
+
+### 8. BluffScore (Reviews)
+
+Community product review system. Users rate products (1–5 stars) and write reviews. Other users browse reviews before buying.
+
+**Chat integration:** The current review list (product name, rating, review text, username) is passed to every chat message as context. When user asks "what do people think of iPhone 17?", Agent Bluff reads the review data and summarises it.
+
+**Current state:** Review data is stored in component state (pre-seeded with sample reviews). Full MongoDB persistence for reviews is planned.
+
+---
+
+### 9. Auth
+
+Mobile number based. No OTP SMS (OTP logged to console — MSG91 integration pending).
+
+**Flow:** User enters name + mobile → account created in MongoDB → JWT token returned → stored in `localStorage` → 30-day session.
+
+**JWT:** HMAC-SHA256 signed, payload contains `uid` + `exp`. Verified on every authenticated request.
+
+**All three auth endpoints** (signup, login, me) are handled by a single Vercel function `api/auth/index.ts` that routes by URL path to stay within the 12-function limit.
+
+---
+
+### 10. Location
+
+- GPS detection via browser geolocation API → reverse geocoded via OpenStreetMap Nominatim (`/api/location/reverse`)
+- Manual pincode entry → looked up against Indian city database
+- Fallback: nearest city anchor from hardcoded list (Bengaluru, Chennai, Mumbai, Delhi, Hyderabad, Pune, Kolkata)
+- Location used for: QCAPI pincode (qcom darkstore availability), lat/lon for all compare calls
+
+---
+
+## Full API Reference
+
+| Method | Endpoint | Service | Description |
+|---|---|---|---|
+| GET | /api/health | — | Status check: Azure + QCAPI configured? |
+| POST | /api/auth/signup | authService | Create account |
+| POST | /api/auth/login | authService | Login with mobile |
+| GET | /api/auth/me | authService | Verify JWT token |
+| POST | /api/intent/analyze | intentService | Parse search query → slots + composed query |
+| POST | /api/search/compare | quickCommerceService / groundingService | Live price comparison |
+| POST | /api/search/models | modelsService | Dynamic model list for brand+productType |
+| POST | /api/search/multimodal | multimodalService | Voice/image → product text |
+| POST | /api/chat | chatAgentService | Conversational AI with full context |
+| GET | /api/news/search?q= | exaService | News articles with dedup + summarisation |
+| GET | /api/product/details?q= | exaService | Product spec enrichment from web |
+| POST | /api/health-keeper/evaluate | healthService | AI health score evaluation |
+| GET | /api/location/reverse?lat=&lon= | locationService | GPS coords → city + pincode |
+
+---
+
+## LLM Architecture
+
+All LLM calls go through `generateStructuredJson()` in `llmClient.ts`.
+
+```
+generateStructuredJson(request)
+  → Azure OpenAI (gpt-4o) — primary
+  → Returns structured JSON parsed from response
+  → extractJsonFromLlmText() handles markdown fences, partial JSON
+```
+
+**No Gemini.** Gemini was fully removed. `geminiClient.ts` throws errors if called.
+
+**Where LLM is used:**
+
+| Use | File | Purpose |
+|---|---|---|
+| Intent parsing | intentService.ts | Parse broken keywords → structured intent |
+| Chat agent | chatAgentService.ts | Conversational responses + drill-down/compare triggers |
+| Price fallback | groundingService.ts | Estimate prices when QCAPI not configured |
+| QCAPI curation | quickCommerceService.ts | Filter accessory junk from ecom results (ecom only) |
+| Dynamic models | modelsService.ts | Return current product lineup for brand+type |
+| News dedup | exaService.ts | Group same-event articles, write summaries |
+| Multimodal | multimodalService.ts | Identify product from image/voice |
+| Health eval | healthService.ts | Score daily health check-in |
+
+---
+
+## Caching Strategy
+
+| Cache | Location | Key | TTL | Purpose |
+|---|---|---|---|---|
+| Comparison results | `useBluffFlow` useRef Map | `query\|vertical\|pincode` | Session | Avoid re-fetching same product |
+| Dynamic model tiles | `CategoryDrilldownPanel` module Map | `brand\|productType\|vertical` | Session | Avoid re-fetching on back navigation |
+| News articles | `exaService` in-memory Map | query string | 20 min | Avoid re-calling Exa |
+| News client cache | `NewsPanel` useRef Map | query string | Session | Instant tab switching |
+
+---
+
+## Data Flow Diagram
+
+```
+USER INPUT (strip / tile / chat / image / voice)
+         ↓
+   useBluffFlow (state machine)
+         ↓
+   /api/intent/analyze
+         ↓ Azure OpenAI
+   Intent: vertical, category, brand, slots, composedQuery
+         ↓
+   /api/search/compare
+         ↓
+   QuickCommerceAPI (primary)
+     → ecom: Amazon, Flipkart, Myntra, Meesho, Nykaa, Ajio
+     → qcom: BlinkIt, Zepto, Swiggy, BigBasket, JioMart, DMart
+         ↓
+   LLM curation (ecom only) — filter accessory junk
+         ↓
+   ComparisonTable / MultiItemQueuePanel
+         ↓
+   User opens Agent Bluff chat
+         ↓
+   /api/chat → Azure OpenAI
+     context: active comparison + health eval + reviews + history
+         ↓
+   autoTriggerCompare → runComparison()
+   autoTriggerDrilldown → triggerDrilldownFromChat()
+   suggestedQueueItems → loadQueueItems()
+   needsExaFallback → getProductDetailsExa()
+```
+
+---
+
+## Vertical Coverage
+
+| Vertical | Platforms | Status |
+|---|---|---|
+| Ecom | Amazon, Flipkart, Myntra, Meesho, Nykaa, Ajio | ✅ Live |
+| Qcom | BlinkIt, Zepto, Swiggy Instamart, BigBasket, JioMart, DMart | ✅ Live |
+| News | Exa.ai (India + Global) | ✅ Live |
+| Food | Swiggy, Zomato | 🔲 Mobile app needed |
+| Ride | Uber, Ola, Rapido | 🔲 Mobile app needed |
+| Ticket | BookMyShow, IRCTC | 🔲 Future |
+| Media | TBD | 🔲 Future |
+
+---
+
+## Known Issues & Pending Work
+
+1. **OTP SMS not sent** — OTP is only logged to console. Need MSG91 or similar for production.
+2. **BluffScore reviews not persisted to MongoDB** — currently in component state only.
+3. **Dual auth paths** — Firebase auth is wired in App.tsx but unused. Needs cleanup.
+4. **Food/Ride verticals** — require mobile app + provider internal APIs (OTP auth flow).
+5. **Health Keeper** — uses local scoring formula. Full LLM evaluation via `/api/health-keeper/evaluate` exists but the modal currently uses local calculation. Needs wiring.
+
+---
+
+## Planned Upgrades
+
+### Mobile App (React Native / Expo)
+Same Express backend. New screens for Search, Drill-down, Comparison, Chat, BluffScore, Health Keeper, Profile. Food and Ride integrations require on-device session storage for Swiggy/Zomato/Uber auth tokens.
+
+### Android Assistant App
+Bluff as an Android system assistant (like Gemini/Bixby). Long-press home → full-screen overlay. Two modes: Assistant (voice/text AI) and Normal (full Bluff UI). Uses `VoiceInteractionService`, `ACTION_ASSIST`, `SYSTEM_ALERT_WINDOW`.
+
+### Voice Pipeline
+Azure Speech STT → Azure OpenAI → Bluff APIs → Azure Speech TTS.
+
+### APK Distribution
+Build with Expo EAS → host APK on Bluff website → user downloads and installs (sideload). No Play Store needed initially.
+
+---
+
+## Key Files Quick Reference
+
+| File | What it does |
+|---|---|
+| `bluff/server/lib/llmClient.ts` | All LLM calls — `generateStructuredJson()` |
+| `bluff/server/services/intentService.ts` | Parse search query into structured intent |
+| `bluff/server/services/chatAgentService.ts` | Chat AI — drill-down trigger, Exa fallback, health/review context |
+| `bluff/server/services/quickCommerceService.ts` | QCAPI — query cleaning, platform routing, LLM curation (ecom only) |
+| `bluff/server/services/modelsService.ts` | Dynamic model list via LLM |
+| `bluff/server/services/exaService.ts` | News — incremental fetch, dedup, summarise, image dedup, sort |
+| `bluff/server/services/groundingService.ts` | Azure OpenAI price fallback |
+| `bluff/src/hooks/useBluffFlow.ts` | Frontend state machine — comparison cache, drill-down, queue |
+| `bluff/src/components/chat/BluffChatPanel.tsx` | Chat UI — session persistence, drill-down trigger, scope guardrail |
+| `bluff/src/components/drilldown/CategoryDrilldownPanel.tsx` | Tile drill-down — dynamic models, multi-select, model cache |
+| `bluff/src/components/results/ComparisonTable.tsx` | Collapsible per-product comparison cards |
+| `bluff/src/components/news/NewsPanel.tsx` | News — client cache, full image expand, India/Global/category filters |
+| `bluff/src/data/catalogTree.ts` | Hardcoded Vertical → Category → Brand → ProductType catalog |
+| `api/auth/index.ts` | Merged auth handler (signup + login + me in one function) |
+| `vercel.json` | Serverless function config — 11 functions, all with includeFiles: bluff/** |
+
+---
+
+## Adding New Features — Rules
+
+1. **New API endpoint:** Check function count in `vercel.json`. Must stay ≤ 12. Merge with existing if needed.
+2. **New LLM call:** Always use `generateStructuredJson()` from `llmClient.ts`. Never call Azure OpenAI directly.
+3. **New comparison source:** Add to `quickCommerceService.ts`. Only use valid QCAPI platform names: `BlinkIt, Zepto, Swiggy, BigBasket, DMart, JioMart, Minutes, Amazon, Nykaa, Myntra, Flipkart, Meesho, Ajio, MyntraNow, Tira, FirstCry`.
+4. **New chat capability:** Update `chatAgentService.ts` system prompt + response schema + `ChatAgentResponse` type in `bluff.ts`.
+5. **New news category or region:** Update `buildQuery()` in `NewsPanel.tsx` and `searchNewsExa()` logic in `exaService.ts`.
+6. **This document:** Update `bluff_details.md` whenever a new feature is added, a flow changes, or a new API/service is introduced. This is the source of truth.

@@ -298,6 +298,7 @@ export default function App() {
           incomingPrompt={incomingChatPrompt}
           onCompareSuggestedProduct={flow.compareSuggestedProduct}
           onLoadQueueItems={flow.loadQueueItems}
+          onTriggerDrilldown={flow.triggerDrilldownFromChat}
           requireLogin={!currentUser}
           onLoginRequired={() => setLoginRequiredOpen(true)}
           lastHealthEval={lastHealthEval}

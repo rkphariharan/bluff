@@ -86,6 +86,14 @@ function normalizePlatformDisplay(rawPlatform: string): string {
     myntra: 'Myntra',
     Meesho: 'Meesho',
     meesho: 'Meesho',
+    Croma: 'Croma',
+    croma: 'Croma',
+    RelianceDigital: 'Reliance Digital',
+    reliancedigital: 'Reliance Digital',
+    Nykaa: 'Nykaa',
+    nykaa: 'Nykaa',
+    Ajio: 'AJIO',
+    ajio: 'AJIO',
   };
   return map[rawPlatform] ?? rawPlatform;
 }
@@ -324,11 +332,22 @@ export async function compareViaQuickCommerceApi(
 
   const platforms =
     input.vertical === 'qcom'
-      ? 'BlinkIt,Zepto,Swiggy,BigBasket,JioMart'
-      : 'Amazon,Flipkart,Myntra,Meesho';
+      ? 'BlinkIt,Zepto,Swiggy,BigBasket,JioMart,DMart'
+      : 'Amazon,Flipkart,Myntra,Meesho,Nykaa,Ajio';
+
+  // For ecom: clean the query — strip verbose RAM/storage specs that prevent QCAPI from finding the product
+  // e.g. "Samsung Galaxy S23+ 8GB RAM + 256GB Storage" -> "Samsung Galaxy S23+"
+  const cleanedQuery = input.vertical === 'ecom'
+    ? input.query
+        .replace(/\b\d+\s*GB\s*(RAM|Storage|ROM|Memory|SSD|HDD)?\b/gi, '')
+        .replace(/\b\d+\s*TB\s*(Storage|SSD|HDD)?\b/gi, '')
+        .replace(/\+\s*\+/g, '+')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    : input.query;
 
   const params = new URLSearchParams({
-    q: input.query,
+    q: cleanedQuery,
     lat: String(input.lat),
     lon: String(input.lon),
     pincode: input.pincode,
@@ -423,7 +442,11 @@ export async function compareViaQuickCommerceApi(
   }
 
   const allCandidates = Array.from(candidatesByPlatform.values()).flat();
-  const geminiDecisions = await curateListingsWithGemini(input.query, allCandidates);
+  // Skip LLM curation for qcom — grocery items have no accessory junk problem
+  // For ecom, run curation to filter accessories/unrelated items
+  const geminiDecisions = input.vertical === 'ecom'
+    ? await curateListingsWithGemini(input.query, allCandidates)
+    : new Map<string, { keep: boolean; variantLabel?: string }>();
 
   const offers: PlatformOffer[] = [];
   for (const [, bucket] of candidatesByPlatform.entries()) {

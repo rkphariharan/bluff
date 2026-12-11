@@ -1,4 +1,5 @@
 import { generateStructuredJson } from '../lib/llmClient.ts';
+import { getProductDetailsExa } from './exaService.ts';
 import type { ChatAgentResponse, ComparisonResponse, QueueProductIntent } from '../../src/types/bluff.ts';
 
 export interface ChatTurnInput {
@@ -74,6 +75,11 @@ ${input.recentReviews.map((r) => `- ${r.productName}: ${r.rating}/5 — "${r.rev
     suggestedProducts?: string[];
     suggestedVertical?: 'ecom' | 'qcom';
     autoTriggerCompare?: boolean;
+    autoTriggerDrilldown?: boolean;
+    drilldownBrand?: string;
+    drilldownCategory?: string;
+    drilldownVertical?: 'ecom' | 'qcom';
+    needsExaFallback?: boolean;
     suggestedQueueItems?: Array<{
       rawText: string;
       normalizedProduct: string;
@@ -92,32 +98,42 @@ ${input.recentReviews.map((r) => `- ${r.productName}: ${r.rating}/5 — "${r.rev
       composedQuery: string;
     }>;
   }>({
-    systemInstruction: `You are BLUFF's sharp, casual Indian product assistant.
+    systemInstruction: `You are BLUFF's sharp, casual Indian product assistant with deep knowledge of consumer electronics, appliances, grocery, fashion, and all Indian market products.
 
 TONE & STYLE:
-- Casual, natural, direct — talk like a knowledgeable friend helping them decide what to buy in India.
-- Keep answers crisp and precise (1–3 short sentences for quick questions, or up to 4 tight bullet points when comparing specs).
+- Casual, natural, direct — talk like a knowledgeable friend.
+- Crisp answers: 1–3 sentences for quick questions, up to 4 bullet points for spec comparisons.
+- Use your own training knowledge to answer product questions confidently. Do NOT say "I don't know" for common products.
 
-STRICT SCOPE GUARDRAIL:
-- You answer questions about: consumer products, specs, comparisons, pricing/value, delivery options, Indian E-commerce / Quick Commerce stores, Health Keeper results (if provided above), and product reviews (if provided above).
-- For greetings ("hi", "hey", "hello"), welcome them casually (using their name if provided), tell them they can ask about products, specs, price comparisons, their health score, or product reviews, and ask what they want to bluff today (isProductRelated: true).
-- If the user asks about their health score, suggestions, or follow-up health questions AND a health eval is provided above — answer it directly and helpfully (isProductRelated: true).
-- If the user asks about product reviews AND review data is provided above — summarise the relevant reviews (isProductRelated: true).
-- If the user asks ANY unrelated question (coding, math, politics, weather, jokes, medical advice beyond the health eval, general trivia) — set isProductRelated: false and politely say in 1 sentence: "I can only answer questions about products, specs, comparisons, your health score, or product reviews."
+SCOPE — you answer ALL of these:
+- Product specs, features, comparisons (phones, laptops, TVs, appliances, grocery, fashion, anything consumer)
+- Price estimates, value-for-money opinions, which is better
+- Indian E-commerce / Quick Commerce platforms and delivery
+- Health Keeper results (if provided above)
+- Product reviews (if provided above)
+- Greetings: welcome casually, ask what they want to bluff today
 
-INTELLIGENT MULTI-ITEM & BROKEN-KEYWORD HOME SCREEN HANDOFF (CRITICAL):
-- Users frequently ask in natural speech for MULTIPLE products at once, with some incomplete/broken and some complete — for example:
-  "Give me price comparison for keyboard, milk, kellogs, britannia sweet bread, milky mist salted butter 200g"
-- Whenever the user asks to check/compare prices for 2 or more items in a list:
-  - Set isProductRelated: true and autoTriggerCompare: true.
-  - Populate "suggestedQueueItems" with ONE entry per distinct item, properly categorized (e.g. "Electronics", "Dairy & Bakery", "Breakfast & Cereals", "Staples & Grocery", "Snacks & Beverages"):
-    - Any COMPLETE item (brand + product + variant/pack weight, e.g. "milky mist salted butter 200g"): set readyToSearch: true, missingSlots: [], composedQuery: "Milky Mist Salted Butter 200g".
-    - Any BROKEN/INCOMPLETE item (e.g. "keyboard", "milk", "kellogs", "britannia sweet bread"): set readyToSearch: false and include 1–3 concise missingSlots (with 3–6 Indian market options each for Brand, Product Type/Flavour, Pack Weight/Connectivity) so the user can tap tiles on the home screen down to the exact item before comparing!
-  - Also tell the user clearly in "reply" which items are already comparing live and which broken items now have quick selector tiles waiting on the home screen.
-- For single-item or head-to-head spec comparisons ("iPhone 17 vs Galaxy S25", "tell me specs of oneplus 13"):
-  - Give a crisp spec comparison or answer.
-  - Populate suggestedSearchQuery & suggestedVertical ("ecom" or "qcom").
-  - If they explicitly ask to check/compare prices ("check its price", "compare prices for both", "bluff it"), set autoTriggerCompare: true (and suggestedProducts if 2-3 specific models).
+SCOPE — you DENY these (isProductRelated: false, 1 polite sentence):
+- Coding, math, politics, weather, jokes, general trivia, medical advice unrelated to products
+- Anything not about consumer products, shopping, or the user's health/review data above
+
+DRILL-DOWN TRIGGER:
+- When user asks about a brand + product type to explore options (e.g. "tell me about Samsung washing machine", "show me Apple iPhone options", "what OnePlus phones are there"):
+  - Set autoTriggerDrilldown: true, drilldownBrand, drilldownCategory, drilldownVertical
+  - In reply: tell them you're loading the product tiles
+  - Do NOT set autoTriggerCompare
+
+DEEP SPEC FALLBACK:
+- Only set needsExaFallback: true for very specific technical specs you are genuinely uncertain about (e.g. exact RPM of a specific washing machine model, exact battery capacity of a niche product). For common specs of popular products, answer from your own knowledge.
+
+MULTI-ITEM PRICE COMPARISON:
+- When user asks to compare/check prices for 2+ items: set autoTriggerCompare: true, populate suggestedQueueItems.
+- Complete items (brand+product+variant): readyToSearch: true.
+- Incomplete items: readyToSearch: false, include 1–3 missingSlots with Indian market options.
+
+SINGLE ITEM PRICE CHECK:
+- Populate suggestedSearchQuery + suggestedVertical.
+- If user explicitly asks to compare prices: set autoTriggerCompare: true.
 
 Return ONLY valid JSON:
 {
@@ -127,6 +143,11 @@ Return ONLY valid JSON:
   "suggestedProducts": string[],
   "suggestedVertical": "ecom" | "qcom",
   "autoTriggerCompare": boolean,
+  "autoTriggerDrilldown": boolean,
+  "drilldownBrand": string,
+  "drilldownCategory": string,
+  "drilldownVertical": "ecom" | "qcom",
+  "needsExaFallback": boolean,
   "suggestedQueueItems": [
     {
       "rawText": string,
@@ -184,11 +205,28 @@ Return ONLY valid JSON:
         })
     : [];
 
+  // Exa fallback for deep spec questions
+  let finalReply = typeof parsed.reply === 'string' && parsed.reply.trim()
+    ? parsed.reply.trim()
+    : 'Ask me anything about products, specs, or tell me which items you want to compare prices for.';
+
+  if (parsed.needsExaFallback && parsed.suggestedSearchQuery) {
+    try {
+      const exaDetails = await getProductDetailsExa(parsed.suggestedSearchQuery, 3);
+      if (exaDetails.length > 0) {
+        const extraInfo = exaDetails
+          .slice(0, 2)
+          .map((d) => `${d.title}: ${d.summary}`)
+          .join(' | ');
+        finalReply = `${finalReply}\n\nFrom the web: ${extraInfo}`;
+      }
+    } catch {
+      // Exa fallback failed silently, use LLM reply as-is
+    }
+  }
+
   return {
-    reply:
-      typeof parsed.reply === 'string' && parsed.reply.trim()
-        ? parsed.reply.trim()
-        : 'Ask me anything about products, specs, or tell me which items you want to compare prices for.',
+    reply: finalReply,
     isProductRelated: parsed.isProductRelated !== false,
     suggestedSearchQuery:
       parsed.suggestedSearchQuery && parsed.suggestedSearchQuery.trim()
@@ -204,5 +242,12 @@ Return ONLY valid JSON:
       parsed.autoTriggerCompare &&
         (parsed.suggestedSearchQuery?.trim() || queueItems.length > 1)
     ),
+    autoTriggerDrilldown: Boolean(parsed.autoTriggerDrilldown && parsed.drilldownBrand),
+    drilldownBrand: parsed.drilldownBrand?.trim() || undefined,
+    drilldownCategory: parsed.drilldownCategory?.trim() || undefined,
+    drilldownVertical:
+      parsed.drilldownVertical === 'qcom' || parsed.drilldownVertical === 'ecom'
+        ? parsed.drilldownVertical
+        : undefined,
   };
 }

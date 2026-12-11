@@ -68,11 +68,14 @@ function NewsCard({ article }: { article: NewsArticle }) {
         </span>
       </button>
 
-      {/* Expanded — full summary + all sources */}
+      {/* Expanded — full image + summary + all sources */}
       {expanded && (
         <div className="px-4 pb-4 pt-2 border-t border-white/10 space-y-3">
+          {article.imageUrl && (
+            <img src={article.imageUrl} alt={article.title}
+              className="w-full max-h-48 rounded-lg object-cover border border-white/10" loading="lazy" />
+          )}
           <p className="text-sm text-slate-200 leading-relaxed">{article.summary}</p>
-
           <div>
             <p className="text-[11px] uppercase tracking-wider text-slate-500 mb-2">
               Covered by {sources.length} outlet{sources.length > 1 ? 's' : ''}
@@ -105,13 +108,23 @@ export function NewsPanel({ onClose }: NewsPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Client-side cache: key = query string, value = articles array
+  const clientCache = useRef<Map<string, NewsArticle[]>>(new Map());
 
-  const fetchNews = useCallback(async (r: Region, c: NewsCategory) => {
+  const fetchNews = useCallback(async (r: Region, c: NewsCategory, forceRefresh = false) => {
+    const q = buildQuery(r, c);
+    // Use client cache if available and not forcing refresh
+    if (!forceRefresh && clientCache.current.has(q)) {
+      setArticles(clientCache.current.get(q)!);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
-      const data = await searchNewsApi(buildQuery(r, c)) as NewsArticle[];
-      setArticles(Array.isArray(data) ? data : []);
+      const data = await searchNewsApi(q) as NewsArticle[];
+      const result = Array.isArray(data) ? data : [];
+      clientCache.current.set(q, result);
+      setArticles(result);
       setLastUpdated(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch news.');
@@ -120,20 +133,12 @@ export function NewsPanel({ onClose }: NewsPanelProps) {
     }
   }, []);
 
-  // Fetch on filter change
-  useEffect(() => {
-    void fetchNews(region, category);
-  }, [region, category, fetchNews]);
+  useEffect(() => { void fetchNews(region, category); }, [region, category, fetchNews]);
 
-  // Auto-refresh every 20 minutes
   useEffect(() => {
     if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      void fetchNews(region, category);
-    }, AUTO_REFRESH_MS);
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
+    timerRef.current = setInterval(() => { void fetchNews(region, category, true); }, AUTO_REFRESH_MS);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [region, category, fetchNews]);
 
   return (
@@ -151,7 +156,7 @@ export function NewsPanel({ onClose }: NewsPanelProps) {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button type="button" onClick={() => fetchNews(region, category)} disabled={isLoading}
+          <button type="button" onClick={() => fetchNews(region, category, true)} disabled={isLoading}
             className="p-2 rounded-lg border border-white/10 text-slate-400 hover:text-[#00FF00] hover:border-[#00FF00]/50 transition-colors disabled:opacity-40"
             title="Refresh news">
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />

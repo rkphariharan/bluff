@@ -217,6 +217,10 @@ export interface ChatAgentResponse {
   suggestedVertical?: 'ecom' | 'qcom';
   suggestedQueueItems?: QueueProductIntent[];
   autoTriggerCompare?: boolean;
+  autoTriggerDrilldown?: boolean;
+  drilldownBrand?: string;
+  drilldownCategory?: string;
+  drilldownVertical?: 'ecom' | 'qcom';
 }
 
 export interface MultimodalSearchResponse {

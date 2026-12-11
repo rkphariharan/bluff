@@ -35,6 +35,8 @@ export interface UseBluffFlowOptions {
 
 export function useBluffFlow(options?: UseBluffFlowOptions) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Product comparison cache — keyed by "query|vertical|pincode" to avoid re-fetching same product
+  const comparisonCache = useRef<Map<string, ComparisonResponse>>(new Map());
 
   const [searchText, setSearchText] = useState('');
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
@@ -118,7 +120,37 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     syncDrilldownTokensFromIntent(analysis);
   }, [syncDrilldownTokensFromIntent]);
 
-  // Jump back to model level (same brand, pick another model) for cross-product same-brand
+  const triggerDrilldownFromChat = useCallback((brand: string, category: string, vertical: 'ecom' | 'qcom') => {
+    setErrorMessage(null);
+    setSearchNotice(null);
+    setComparison(null);
+    setProductQueue([]);
+    setIntentResult(null);
+    setIsDrilldownCollapsed(false);
+    setActiveVertical(vertical);
+    // Find and select the matching category
+    const list = vertical === 'qcom' ? QCOM_CATEGORIES : ECOM_CATEGORIES;
+    const catMatch = list.find(
+      (c) => c.label.toLowerCase().includes(category.toLowerCase()) ||
+             category.toLowerCase().includes(c.label.toLowerCase())
+    );
+    if (catMatch) {
+      setSelectedCategory(catMatch);
+      setSelectedBrand(brand);
+    } else {
+      // No exact category match — just set brand and vertical, let user pick category
+      setSelectedBrand(null);
+    }
+    setSelectedProductType(null);
+    setSelectedModel(null);
+    setSelectedVariant(null);
+    setFilledSlots({});
+    setSkippedSlots([]);
+    // Scroll to drill-down
+    setTimeout(() => {
+      document.getElementById('drilldown-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  }, []);
   const jumpToModelLevel = useCallback(() => {
     setSelectedModel(null);
     setSelectedVariant(null);
@@ -165,6 +197,12 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
   const clearBasket = useCallback(() => setBasket([]), []);
 
   const fetchBasketItemComparison = useCallback(async (basketId: string, query: string, vertical: 'ecom' | 'qcom', category?: string, brand?: string) => {
+    const cacheKey = `${query.toLowerCase()}|${vertical}|${location.pincode}`;
+    const cached = comparisonCache.current.get(cacheKey);
+    if (cached) {
+      setBasket((prev) => prev.map((b) => b.id === basketId ? { ...b, isLoading: false, comparison: cached } : b));
+      return;
+    }
     setBasket((prev) => prev.map((b) => b.id === basketId ? { ...b, isLoading: true } : b));
     try {
       const res = await comparePricesApi({
@@ -176,6 +214,7 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
         lon: location.lon,
         pincode: location.pincode,
       });
+      comparisonCache.current.set(cacheKey, res);
       setBasket((prev) => prev.map((b) => b.id === basketId ? { ...b, isLoading: false, comparison: res } : b));
     } catch {
       setBasket((prev) => prev.map((b) => b.id === basketId ? { ...b, isLoading: false } : b));
@@ -189,6 +228,15 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
 
   const fetchComparisonForQueueItem = useCallback(
     async (item: Pick<QueueProductCardState, 'id' | 'composedQuery' | 'vertical' | 'category' | 'brand' | 'filledAttributes'>) => {
+      const cacheKey = `${item.composedQuery.toLowerCase()}|${item.vertical}|${location.pincode}`;
+      const cached = comparisonCache.current.get(cacheKey);
+      if (cached) {
+        setProductQueue((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, isLoading: false, comparison: cached } : q))
+        );
+        return;
+      }
+
       setProductQueue((prev) =>
         prev.map((q) => (q.id === item.id ? { ...q, isLoading: true, error: null, expanded: true } : q))
       );
@@ -203,6 +251,7 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
           lon: location.lon,
           pincode: location.pincode,
         });
+        comparisonCache.current.set(cacheKey, res);
         setProductQueue((prev) =>
           prev.map((q) => (q.id === item.id ? { ...q, isLoading: false, comparison: res } : q))
         );
@@ -554,6 +603,16 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
       attributes?: Record<string, string>,
       queriesList?: string[]
     ) => {
+      const cacheKey = `${queryToCompare.toLowerCase()}|${vertical}|${location.pincode}`;
+      const cached = comparisonCache.current.get(cacheKey);
+      if (cached) {
+        setComparison(cached);
+        setIsDrilldownCollapsed(true);
+        setProductQueue([]);
+        scrollToResults();
+        return;
+      }
+
       setIsComparing(true);
       setIsDrilldownCollapsed(true);
       setProductQueue([]);
@@ -571,6 +630,7 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
           lon: location.lon,
           pincode: location.pincode,
         });
+        comparisonCache.current.set(cacheKey, result);
         setComparison(result);
         scrollToResults();
       } catch (err) {
@@ -896,5 +956,6 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     runCrossProductComparison,
     jumpToBrandLevel,
     jumpToModelLevel,
+    triggerDrilldownFromChat,
   };
 }

@@ -20,10 +20,11 @@ async function exaPost(path: string, body: unknown): Promise<unknown> {
   return data;
 }
 
-// ── In-memory cache ──────────────────────────────────────────────────────────
+// ── Persistent cache with incremental fetch support ─────────────────────────
 interface CacheEntry {
   data: ExaNewsArticle[];
   expiresAt: number;
+  lastFetchedAt: number; // timestamp of last successful fetch
 }
 const newsCache = new Map<string, CacheEntry>();
 
@@ -34,8 +35,25 @@ function getCached(key: string): ExaNewsArticle[] | null {
   return entry.data;
 }
 
+function getLastFetchedAt(key: string): number {
+  return newsCache.get(key)?.lastFetchedAt ?? 0;
+}
+
 function setCache(key: string, data: ExaNewsArticle[]): void {
-  newsCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+  newsCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS, lastFetchedAt: Date.now() });
+}
+
+function mergeAndDedup(existing: ExaNewsArticle[], incoming: ExaNewsArticle[]): ExaNewsArticle[] {
+  const seen = new Set(existing.map((a) => a.url));
+  const newOnes = incoming.filter((a) => !seen.has(a.url));
+  const merged = [...newOnes, ...existing];
+  // Re-sort latest first
+  merged.sort((a, b) => {
+    const da = a.publishedDate ? new Date(a.publishedDate).getTime() : 0;
+    const db = b.publishedDate ? new Date(b.publishedDate).getTime() : 0;
+    return db - da;
+  });
+  return merged.slice(0, 30); // keep max 30 stories
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -126,10 +144,10 @@ Return ONLY valid JSON:
   ]
 }`,
       userContent: `Articles:\n${JSON.stringify(payload, null, 2)}`,
-      maxTokens: 3500,
+      maxTokens: 4500,
     });
 
-    return (result.stories ?? []).map((s) => ({
+    const sorted = (result.stories ?? []).map((s) => ({
       title: s.title,
       url: s.primaryUrl,
       publishedDate: s.publishedDate,
@@ -137,7 +155,21 @@ Return ONLY valid JSON:
       summary: s.summary,
       imageUrl: articles[s.imageIndex]?.imageUrl,
       sources: Array.isArray(s.allSources) ? s.allSources : [{ url: s.primaryUrl, source: s.primarySource }],
-    }));
+    })).sort((a, b) => {
+      const da = a.publishedDate ? new Date(a.publishedDate).getTime() : 0;
+      const db = b.publishedDate ? new Date(b.publishedDate).getTime() : 0;
+      return db - da;
+    });
+
+    // Deduplicate images — clear repeated image URLs so each card shows a unique image
+    const usedImages = new Set<string>();
+    return sorted.map((story) => {
+      if (story.imageUrl && usedImages.has(story.imageUrl)) {
+        return { ...story, imageUrl: undefined };
+      }
+      if (story.imageUrl) usedImages.add(story.imageUrl);
+      return story;
+    });
   } catch {
     // Fallback: return raw articles as-is
     return articles.map((a) => ({
@@ -152,32 +184,26 @@ Return ONLY valid JSON:
   }
 }
 
-export async function searchNewsExa(query: string, numResults = 14): Promise<ExaNewsArticle[]> {
-  // Return cached result if still fresh
+export async function searchNewsExa(query: string, numResults = 20): Promise<ExaNewsArticle[]> {
+  // Return cached result if still fresh (within 20 min)
   const cached = getCached(query);
   if (cached) return cached;
 
-  // Detect region from query to apply appropriate search strategy
+  // If we have stale cache, do incremental fetch — only get articles since last fetch
+  const lastFetch = getLastFetchedAt(query);
+  const existingArticles = newsCache.get(query)?.data ?? [];
+
   const isIndia = /\bindia\b/i.test(query);
   const isGlobal = /\bworld\b|\bglobal\b/i.test(query);
-
-  // Extract topic from query (e.g. "tech news India today" -> "tech")
   const topicMatch = query.match(/^(\w+(?:\s+\w+)?)\s+news/i);
   const topic = topicMatch ? topicMatch[1].trim() : query.replace(/\b(india|world|global|today|latest|trending|news)\b/gi, '').trim() || 'current events';
 
-  // Build a specific query that avoids roundup/digest pages
   let searchQuery: string;
   const excludeDomains: string[] = [];
 
   if (isIndia) {
-    // For India: use specific topic + India, exclude known roundup-heavy domains
     searchQuery = `${topic} India 2026`;
-    excludeDomains.push(
-      'indianexpress.com',
-      'thehindu.com',
-      'hindustantimes.com',
-      'timesofindia.com'
-    );
+    excludeDomains.push('indianexpress.com', 'thehindu.com', 'hindustantimes.com', 'timesofindia.com');
   } else if (isGlobal) {
     searchQuery = `${topic} world 2026`;
   } else {
@@ -192,11 +218,15 @@ export async function searchNewsExa(query: string, numResults = 14): Promise<Exa
     contents: { text: { maxCharacters: 800 } },
   };
   if (excludeDomains.length > 0) searchBody.excludeDomains = excludeDomains;
+  // If we have a previous fetch, filter to only articles after that time
+  if (lastFetch > 0) {
+    searchBody.startPublishedDate = new Date(lastFetch).toISOString();
+  }
 
   const data = await exaPost('/search', searchBody) as { results?: Array<Record<string, unknown>> };
-
-  // If India and we got < 6 results, retry without excludeDomains
   let results = data.results ?? [];
+
+  // Fallback: if India and < 6 results, retry without excludeDomains
   if (isIndia && results.length < 6) {
     const fallback = await exaPost('/search', {
       query: searchQuery,
@@ -204,6 +234,7 @@ export async function searchNewsExa(query: string, numResults = 14): Promise<Exa
       type: 'neural',
       category: 'news',
       contents: { text: { maxCharacters: 800 } },
+      ...(lastFetch > 0 ? { startPublishedDate: new Date(lastFetch).toISOString() } : {}),
     }) as { results?: Array<Record<string, unknown>> };
     results = fallback.results ?? results;
   }
@@ -223,12 +254,15 @@ export async function searchNewsExa(query: string, numResults = 14): Promise<Exa
     };
   }).filter((a) => a.title && a.url);
 
-  const articles = await deduplicateAndSummarise(raw);
+  const freshArticles = await deduplicateAndSummarise(raw);
 
-  // Cache for 20 minutes
-  setCache(query, articles);
+  // Merge new articles with existing cached ones (incremental update)
+  const merged = existingArticles.length > 0
+    ? mergeAndDedup(existingArticles, freshArticles)
+    : freshArticles;
 
-  return articles;
+  setCache(query, merged);
+  return merged;
 }
 
 export async function getProductDetailsExa(productName: string, numResults = 5): Promise<ExaProductDetail[]> {
