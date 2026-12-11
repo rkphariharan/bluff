@@ -7,7 +7,7 @@ import {
 
 type RideProvider = 'ola' | 'uber' | 'rapido';
 type RideStep = 'setup' | 'route' | 'results';
-type OtpStep = 'sending' | 'enter_otp' | 'verifying' | 'done' | 'error';
+type OtpStep = 'idle' | 'sending' | 'enter_otp' | 'verifying' | 'done' | 'error';
 
 interface ProviderStatus { connected: boolean; mobile?: string; }
 interface RideStatus { ola: ProviderStatus; uber: ProviderStatus; rapido: ProviderStatus; }
@@ -38,7 +38,7 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
   provider: RideProvider; mobile: string; authToken: string;
   onDone: () => void; onSkip: () => void;
 }) {
-  const [otpStep, setOtpStep] = useState<OtpStep>('sending');
+  const [otpStep, setOtpStep] = useState<OtpStep>('idle');
   const [otp, setOtp] = useState('');
   const [otpToken, setOtpToken] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -47,16 +47,17 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
   const send = useCallback(async () => {
     setOtpStep('sending'); setError(null);
     try {
+      console.log(`[Ride] Sending OTP for ${provider} to +91 ${mobile}`);
       const r = await rideAuthInitiateApi(authToken, provider, mobile);
+      console.log(`[Ride] ${provider} OTP response:`, r);
       setOtpToken(r.requestId ?? r.sessionToken ?? '');
       setOtpStep('enter_otp');
     } catch (err) {
+      console.error(`[Ride] ${provider} OTP error:`, err);
       setError(err instanceof Error ? err.message : 'Failed to send OTP.');
       setOtpStep('error');
     }
   }, [authToken, provider, mobile]);
-
-  useEffect(() => { void send(); }, [send]);
 
   const verify = async () => {
     setOtpStep('verifying'); setError(null);
@@ -79,10 +80,17 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
         <p className={`text-sm font-semibold ${meta.color}`}>{meta.label}</p>
         {otpStep === 'done' && <CheckCircle2 className="w-5 h-5 text-[#00FF00]" />}
       </div>
-      {otpStep === 'sending' && (
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Loader2 className="w-4 h-4 animate-spin text-[#00FF00]" />
-          Sending OTP to +91 {mobile}...
+      {otpStep === 'idle' && (
+        <div className="space-y-3">
+          <p className="text-xs text-slate-400">Connect {meta.label} using +91 {mobile}</p>
+          <button type="button" onClick={() => void send()}
+            className="w-full min-h-[42px] rounded-lg bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a]">
+            Send OTP via {meta.label}
+          </button>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-500">OTP will be sent to your mobile</span>
+            <button type="button" onClick={onSkip} className="text-slate-500 hover:text-slate-300">Skip {meta.label}</button>
+          </div>
         </div>
       )}
       {otpStep === 'enter_otp' && (
@@ -94,7 +102,7 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
               className="flex-1 min-h-[42px] rounded-lg border border-white/15 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] tracking-widest text-center" />
             <button type="button" onClick={() => void verify()} disabled={otp.length < 4}
               className="px-5 rounded-lg bg-[#00FF00] text-black text-xs font-semibold disabled:opacity-40">
-              Verify
+              Connect
             </button>
           </div>
           <div className="flex items-center justify-between text-xs">
@@ -259,7 +267,7 @@ export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = 
               Ride <span className="text-[#00FF00]">· Ola · Uber · Rapido</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {step === 'setup' && 'Setting up your accounts...'}
+              {step === 'setup' && 'Connect your accounts'}
               {step === 'route' && 'Where are you going?'}
               {step === 'results' && fromText && toText && `${fromText.split(',')[0]} → ${toText.split(',')[0]}`}
             </p>
@@ -282,7 +290,7 @@ export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = 
       {/* STEP: Setup */}
       {step === 'setup' && (
         <div className="mt-4 space-y-3">
-          <p className="text-xs text-slate-400">Connecting using +91 {userMobile}. OTP will be sent by each app one by one.</p>
+          <p className="text-xs text-slate-400">Connect your accounts one by one using +91 {userMobile}</p>
           {status && (
             <div className="space-y-2">
               {PROVIDERS.filter((p) => status[p].connected).map((p) => {

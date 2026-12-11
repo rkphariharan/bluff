@@ -7,7 +7,7 @@ import {
 
 type Provider = 'swiggy' | 'zomato';
 type FoodStep = 'setup' | 'diet' | 'cuisine' | 'results';
-type OtpStep = 'sending' | 'enter_otp' | 'verifying' | 'done' | 'error';
+type OtpStep = 'idle' | 'sending' | 'enter_otp' | 'verifying' | 'done' | 'error';
 
 interface ProviderStatus { connected: boolean; mobile?: string; }
 interface FoodStatus { swiggy: ProviderStatus; zomato: ProviderStatus; }
@@ -49,7 +49,7 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
   provider: Provider; mobile: string; authToken: string;
   onDone: () => void; onSkip: () => void;
 }) {
-  const [otpStep, setOtpStep] = useState<OtpStep>('sending');
+  const [otpStep, setOtpStep] = useState<OtpStep>('idle');
   const [otp, setOtp] = useState('');
   const [otpToken, setOtpToken] = useState('');
   const [requestId, setRequestId] = useState('');
@@ -58,21 +58,21 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
   const label = provider === 'swiggy' ? 'Swiggy' : 'Zomato';
   const accent = provider === 'swiggy' ? 'text-orange-400' : 'text-red-400';
 
-  // Auto-send OTP on mount
-  useEffect(() => {
-    const send = async () => {
-      try {
-        const r = await foodAuthInitiateApi(authToken, provider, mobile);
-        if (provider === 'swiggy') setOtpToken(r.otpToken ?? '');
-        else setRequestId(r.requestId ?? '');
-        setOtpStep('enter_otp');
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to send OTP.');
-        setOtpStep('error');
-      }
-    };
-    void send();
-  }, []);
+  const sendOtp = async () => {
+    setOtpStep('sending'); setError(null);
+    try {
+      console.log(`[Food] Sending OTP for ${provider} to +91 ${mobile}`);
+      const r = await foodAuthInitiateApi(authToken, provider, mobile);
+      console.log(`[Food] ${provider} OTP response:`, r);
+      if (provider === 'swiggy') setOtpToken(r.otpToken ?? '');
+      else setRequestId(r.requestId ?? '');
+      setOtpStep('enter_otp');
+    } catch (err) {
+      console.error(`[Food] ${provider} OTP error:`, err);
+      setError(err instanceof Error ? err.message : 'Failed to send OTP.');
+      setOtpStep('error');
+    }
+  };
 
   const verify = async () => {
     setOtpStep('verifying'); setError(null);
@@ -109,10 +109,19 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
         {otpStep === 'done' && <CheckCircle2 className="w-5 h-5 text-[#00FF00]" />}
       </div>
 
-      {otpStep === 'sending' && (
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Loader2 className="w-4 h-4 animate-spin text-[#00FF00]" />
-          Sending OTP to +91 {mobile}...
+      {otpStep === 'idle' && (
+        <div className="space-y-3">
+          <p className="text-xs text-slate-400">
+            Connect {label} using +91 {mobile}
+          </p>
+          <button type="button" onClick={() => void sendOtp()}
+            className="w-full min-h-[42px] rounded-lg bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a]">
+            Send OTP via {label}
+          </button>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-500">OTP will be sent to your mobile</span>
+            <button type="button" onClick={onSkip} className="text-slate-500 hover:text-slate-300">Skip {label}</button>
+          </div>
         </div>
       )}
 
@@ -125,7 +134,7 @@ function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
               className="flex-1 min-h-[42px] rounded-lg border border-white/15 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] tracking-widest text-center" />
             <button type="button" onClick={() => void verify()} disabled={otp.length < 4}
               className="px-5 rounded-lg bg-[#00FF00] text-black text-xs font-semibold disabled:opacity-40">
-              Verify
+              Connect
             </button>
           </div>
           <div className="flex items-center justify-between text-xs">
@@ -266,7 +275,7 @@ export function FoodPanel({ authToken, userMobile, lat, lon, onClose }: FoodPane
               Food <span className="text-[#00FF00]">· Swiggy + Zomato</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {step === 'setup' && 'Setting up your accounts...'}
+              {step === 'setup' && 'Connect your accounts'}
               {step === 'diet' && 'What are you in the mood for?'}
               {step === 'cuisine' && `${diet === 'veg' ? '🥦 Veg' : diet === 'nonveg' ? '🍗 Non-Veg' : '🍽️ All'} · Pick a cuisine`}
               {step === 'results' && cuisine && `${CUISINES.find((c) => c.id === cuisine)?.label ?? cuisine}`}
@@ -291,7 +300,7 @@ export function FoodPanel({ authToken, userMobile, lat, lon, onClose }: FoodPane
       {step === 'setup' && (
         <div className="mt-4 space-y-4">
           <p className="text-xs text-slate-400">
-            Connecting your accounts using +91 {userMobile}. OTP will be sent by each app.
+            Connect your accounts one by one using +91 {userMobile}
           </p>
 
           {/* Already connected providers */}
