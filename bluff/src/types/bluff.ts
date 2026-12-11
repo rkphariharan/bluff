@@ -4,8 +4,7 @@ export type VerticalId =
   | 'food'
   | 'ride'
   | 'ticket'
-  | 'news'
-  | 'media';
+  | 'news';
 
 export interface VerticalDefinition {
   id: VerticalId;

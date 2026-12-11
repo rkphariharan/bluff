@@ -33,19 +33,13 @@ export const VERTICALS: VerticalDefinition[] = [
     id: 'ticket',
     label: 'Ticket',
     active: false,
-    description: 'Coming Soon',
+    description: 'Coming Soon — Flights, Buses, Movies, Events',
   },
   {
     id: 'news',
     label: 'News',
     active: true,
     description: 'Indian & global news powered by Exa',
-  },
-  {
-    id: 'media',
-    label: 'Media',
-    active: false,
-    description: 'Coming Soon',
   },
 ];
 

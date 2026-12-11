@@ -224,6 +224,7 @@ export default function App() {
           {foodPanelOpen && authToken && (
             <FoodPanel
               authToken={authToken}
+              userMobile={currentUser?.mobile ?? ''}
               lat={flow.location.lat || 12.9716}
               lon={flow.location.lon || 77.5946}
               onClose={() => { setFoodPanelOpen(false); flow.resetToHome(); }}
@@ -241,6 +242,7 @@ export default function App() {
           {ridePanelOpen && authToken && (
             <RidePanel
               authToken={authToken}
+              userMobile={currentUser?.mobile ?? ''}
               city={flow.location.city || 'Chennai'}
               initialFrom={rideInitialFrom}
               initialTo={rideInitialTo}
