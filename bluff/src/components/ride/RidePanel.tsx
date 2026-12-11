@@ -1,16 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, LogOut, MapPin, Navigation, X } from 'lucide-react';
-import {
-  rideStatusApi, rideAddressSearchApi, rideAuthInitiateApi,
-  rideAuthVerifyApi, rideAuthDisconnectApi, rideCompareApi,
-} from '../../services/api';
+import { useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Loader2, MapPin, Navigation, X } from 'lucide-react';
+import { rideAddressSearchApi, rideCompareApi } from '../../services/api';
 
 type RideProvider = 'ola' | 'uber' | 'rapido';
-type RideStep = 'setup' | 'route' | 'results';
-type OtpStep = 'idle' | 'sending' | 'enter_otp' | 'verifying' | 'done' | 'error';
+type RideStep = 'route' | 'results';
 
-interface ProviderStatus { connected: boolean; mobile?: string; }
-interface RideStatus { ola: ProviderStatus; uber: ProviderStatus; rapido: ProviderStatus; }
 interface AddressSuggestion { displayName: string; lat: number; lon: number; placeId: string; }
 interface RideFare {
   provider: RideProvider; rideType: string; fareMin: number; fareMax: number;
@@ -18,7 +12,6 @@ interface RideFare {
   surge?: string; requiresAuth: boolean; url: string;
 }
 
-const PROVIDERS: RideProvider[] = ['ola', 'uber', 'rapido'];
 const PROVIDER_META: Record<RideProvider, { label: string; color: string; border: string }> = {
   ola: { label: 'Ola', color: 'text-green-400', border: 'border-green-400/30' },
   uber: { label: 'Uber', color: 'text-white', border: 'border-white/20' },
@@ -32,103 +25,6 @@ interface RidePanelProps {
   onClose: () => void;
   initialFrom?: string;
   initialTo?: string;
-}
-
-function ProviderOtpSetup({ provider, mobile, authToken, onDone, onSkip }: {
-  provider: RideProvider; mobile: string; authToken: string;
-  onDone: () => void; onSkip: () => void;
-}) {
-  const [otpStep, setOtpStep] = useState<OtpStep>('idle');
-  const [otp, setOtp] = useState('');
-  const [otpToken, setOtpToken] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const meta = PROVIDER_META[provider];
-
-  const send = useCallback(async () => {
-    setOtpStep('sending'); setError(null);
-    try {
-      console.log(`[Ride] Sending OTP for ${provider} to +91 ${mobile}`);
-      const r = await rideAuthInitiateApi(authToken, provider, mobile);
-      console.log(`[Ride] ${provider} OTP response:`, r);
-      setOtpToken(r.requestId ?? r.sessionToken ?? '');
-      setOtpStep('enter_otp');
-    } catch (err) {
-      console.error(`[Ride] ${provider} OTP error:`, err);
-      setError(err instanceof Error ? err.message : 'Failed to send OTP.');
-      setOtpStep('error');
-    }
-  }, [authToken, provider, mobile]);
-
-  const verify = async () => {
-    setOtpStep('verifying'); setError(null);
-    try {
-      await rideAuthVerifyApi(authToken, {
-        provider, mobile, otp,
-        ...(provider === 'uber' ? { sessionToken: otpToken } : { requestId: otpToken }),
-      });
-      setOtpStep('done');
-      setTimeout(onDone, 600);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'OTP verification failed.');
-      setOtpStep('enter_otp');
-    }
-  };
-
-  return (
-    <div className={`rounded-xl border ${meta.border} bg-black p-5`}>
-      <div className="flex items-center justify-between mb-4">
-        <p className={`text-sm font-semibold ${meta.color}`}>{meta.label}</p>
-        {otpStep === 'done' && <CheckCircle2 className="w-5 h-5 text-[#00FF00]" />}
-      </div>
-      {otpStep === 'idle' && (
-        <div className="space-y-3">
-          <p className="text-xs text-slate-400">Connect {meta.label} using +91 {mobile}</p>
-          <button type="button" onClick={() => void send()}
-            className="w-full min-h-[42px] rounded-lg bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a]">
-            Send OTP via {meta.label}
-          </button>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500">OTP will be sent to your mobile</span>
-            <button type="button" onClick={onSkip} className="text-slate-500 hover:text-slate-300">Skip {meta.label}</button>
-          </div>
-        </div>
-      )}
-      {otpStep === 'enter_otp' && (
-        <div className="space-y-3">
-          <p className="text-xs text-slate-400">OTP sent to +91 {mobile} by {meta.label}:</p>
-          <div className="flex gap-2">
-            <input type="text" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="6-digit OTP" maxLength={6} autoFocus
-              className="flex-1 min-h-[42px] rounded-lg border border-white/15 bg-black px-3 text-sm text-slate-100 focus:outline-none focus:border-[#00FF00] tracking-widest text-center" />
-            <button type="button" onClick={() => void verify()} disabled={otp.length < 4}
-              className="px-5 rounded-lg bg-[#00FF00] text-black text-xs font-semibold disabled:opacity-40">
-              Connect
-            </button>
-          </div>
-          <div className="flex items-center justify-between text-xs">
-            <button type="button" onClick={() => void send()} className="text-slate-500 hover:text-slate-300">Resend OTP</button>
-            <button type="button" onClick={onSkip} className="text-slate-500 hover:text-slate-300">Skip {meta.label}</button>
-          </div>
-          {error && <p className="text-xs text-red-300">{error}</p>}
-        </div>
-      )}
-      {otpStep === 'verifying' && (
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Loader2 className="w-4 h-4 animate-spin text-[#00FF00]" /> Verifying...
-        </div>
-      )}
-      {otpStep === 'done' && <p className="text-xs text-[#00FF00]">✓ Connected successfully</p>}
-      {otpStep === 'error' && (
-        <div className="space-y-2">
-          <p className="text-xs text-red-300">{error}</p>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => void send()} className="px-3 py-1.5 rounded-lg border border-white/15 text-xs text-slate-300 hover:border-[#00FF00]/50">Retry</button>
-            <button type="button" onClick={onSkip} className="text-xs text-slate-500 hover:text-slate-300">Skip {meta.label}</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function AddressInput({ label, icon, value, onChange, onSelect, city }: {
@@ -177,64 +73,16 @@ function AddressInput({ label, icon, value, onChange, onSelect, city }: {
   );
 }
 
-export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = '', initialTo = '' }: RidePanelProps) {
-  const [status, setStatus] = useState<RideStatus | null>(null);
-  const [step, setStep] = useState<RideStep>('setup');
-  const [setupIdx, setSetupIdx] = useState(0); // which provider index we're setting up
+export function RidePanel({ authToken, city, onClose, initialFrom = '', initialTo = '' }: RidePanelProps) {
+  const [step, setStep] = useState<RideStep>('route');
   const [fromText, setFromText] = useState(initialFrom);
   const [toText, setToText] = useState(initialTo);
   const [fromCoords, setFromCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [toCoords, setToCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [fares, setFares] = useState<RideFare[]>([]);
   const [distanceKm, setDistanceKm] = useState(0);
-  const [requiresAuth, setRequiresAuth] = useState<string[]>([]);
   const [isComparing, setIsComparing] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
-
-  const loadStatus = useCallback(async () => {
-    try {
-      const s = await rideStatusApi(authToken) as RideStatus;
-      setStatus(s);
-      // Find first unconnected provider
-      const firstUnconnected = PROVIDERS.findIndex((p) => !s[p].connected);
-      if (firstUnconnected === -1) { setStep('route'); return; } // all connected
-      setSetupIdx(firstUnconnected);
-    } catch {}
-  }, [authToken]);
-
-  useEffect(() => { void loadStatus(); }, [loadStatus]);
-
-  useEffect(() => {
-    if (initialFrom) setFromText(initialFrom);
-    if (initialTo) setToText(initialTo);
-  }, [initialFrom, initialTo]);
-
-  const handleProviderDone = async (idx: number) => {
-    await loadStatus();
-    const nextIdx = idx + 1;
-    if (nextIdx >= PROVIDERS.length) { setStep('route'); return; }
-    // Check if next is already connected
-    const s = await rideStatusApi(authToken) as RideStatus;
-    const nextUnconnected = PROVIDERS.findIndex((p, i) => i >= nextIdx && !s[p].connected);
-    if (nextUnconnected === -1) { setStep('route'); } else { setSetupIdx(nextUnconnected); }
-  };
-
-  const handleProviderSkip = async (idx: number) => {
-    const nextIdx = idx + 1;
-    if (nextIdx >= PROVIDERS.length) {
-      await loadStatus();
-      setStep('route');
-    } else {
-      setSetupIdx(nextIdx);
-    }
-  };
-
-  const disconnect = async (provider: RideProvider) => {
-    try { await rideAuthDisconnectApi(authToken, provider); await loadStatus(); } catch {}
-  };
-
-  const anyConnected = status ? PROVIDERS.some((p) => status[p].connected) : false;
-  const currentProvider = PROVIDERS[setupIdx];
 
   const compare = async () => {
     if (!fromCoords || !toCoords) return;
@@ -245,13 +93,13 @@ export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = 
         dropLat: toCoords.lat, dropLon: toCoords.lon,
         fromName: fromText, toName: toText,
       }) as { fares: RideFare[]; distanceKm: number; requiresAuth: string[] };
-      setFares(result.fares); setDistanceKm(result.distanceKm); setRequiresAuth(result.requiresAuth);
+      setFares(result.fares); setDistanceKm(result.distanceKm);
       setStep('results');
     } catch (err) { setCompareError(err instanceof Error ? err.message : 'Comparison failed.'); }
     finally { setIsComparing(false); }
   };
 
-  const bestFare = fares.find((f) => !f.requiresAuth && f.fareMin > 0);
+  const bestFare = fares.find((f) => f.fareMin > 0);
 
   return (
     <section className="w-full max-w-5xl mx-auto mt-5 rounded-2xl border border-[#00FF00]/30 bg-[#060905] px-5 py-6 sm:px-8">
@@ -267,68 +115,16 @@ export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = 
               Ride <span className="text-[#00FF00]">· Ola · Uber · Rapido</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {step === 'setup' && 'Connect your accounts'}
-              {step === 'route' && 'Where are you going?'}
-              {step === 'results' && fromText && toText && `${fromText.split(',')[0]} → ${toText.split(',')[0]}`}
+              {step === 'route' ? 'Where are you going?' : `${fromText.split(',')[0]} → ${toText.split(',')[0]}`}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {step !== 'setup' && (
-            <button type="button" onClick={() => setStep('setup')}
-              className="text-xs text-slate-500 hover:text-slate-300 px-2 py-1 rounded border border-white/10">
-              Accounts
-            </button>
-          )}
-          <button type="button" onClick={onClose}
-            className="p-2 rounded-lg border border-white/10 text-slate-400 hover:text-slate-100 transition-colors">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <button type="button" onClick={onClose}
+          className="p-2 rounded-lg border border-white/10 text-slate-400 hover:text-slate-100 transition-colors shrink-0">
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* STEP: Setup */}
-      {step === 'setup' && (
-        <div className="mt-4 space-y-3">
-          <p className="text-xs text-slate-400">Connect your accounts one by one using +91 {userMobile}</p>
-          {status && (
-            <div className="space-y-2">
-              {PROVIDERS.filter((p) => status[p].connected).map((p) => {
-                const meta = PROVIDER_META[p];
-                return (
-                  <div key={p} className={`rounded-xl border ${meta.border} bg-black p-4 flex items-center justify-between`}>
-                    <div>
-                      <p className={`text-sm font-semibold ${meta.color}`}>{meta.label} ✓ Connected</p>
-                      <p className="text-xs text-slate-400 mt-0.5">+91 {status[p].mobile}</p>
-                    </div>
-                    <button type="button" onClick={() => void disconnect(p)} className="p-1.5 text-slate-500 hover:text-red-400">
-                      <LogOut className="w-4 h-4" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {status && !status[currentProvider]?.connected && (
-            <ProviderOtpSetup
-              key={`${currentProvider}-${setupIdx}`}
-              provider={currentProvider}
-              mobile={userMobile}
-              authToken={authToken}
-              onDone={() => void handleProviderDone(setupIdx)}
-              onSkip={() => void handleProviderSkip(setupIdx)}
-            />
-          )}
-          {anyConnected && (
-            <button type="button" onClick={() => setStep('route')}
-              className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a]">
-              Continue →
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* STEP: Route */}
       {step === 'route' && (
         <div className="mt-4 space-y-3">
           <AddressInput label="Pickup location" icon={<Navigation className="w-4 h-4" />}
@@ -338,12 +134,12 @@ export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = 
           {compareError && <p className="text-xs text-red-300 bg-red-950/30 border border-red-500/30 rounded-lg px-3 py-2">{compareError}</p>}
           <button type="button" onClick={() => void compare()} disabled={isComparing || !fromCoords || !toCoords}
             className="w-full min-h-[44px] rounded-xl bg-[#00FF00] text-black text-sm font-semibold hover:bg-[#a3ff1a] disabled:opacity-40 inline-flex items-center justify-center gap-2">
-            {isComparing ? <><Loader2 className="w-4 h-4 animate-spin" /> Comparing fares...</> : 'Compare Fares →'}
+            {isComparing ? <><Loader2 className="w-4 h-4 animate-spin" /> Getting fares...</> : 'Compare Fares →'}
           </button>
+          <p className="text-[11px] text-slate-500 text-center">Fare estimates powered by AI · Open app to book</p>
         </div>
       )}
 
-      {/* STEP: Results */}
       {step === 'results' && (
         <div className="mt-4">
           <div className="rounded-xl border border-white/10 bg-black p-4 mb-4">
@@ -356,20 +152,15 @@ export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = 
             </div>
             <p className="text-xs text-slate-500 mt-1">{distanceKm.toFixed(1)} km · {fares[0]?.duration ?? '—'}</p>
           </div>
-          {requiresAuth.length > 0 && (
-            <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
-              {requiresAuth.join(', ')} session expired.{' '}
-              <button type="button" onClick={() => setStep('setup')} className="underline">Reconnect →</button>
-              {' '}Showing AI estimates.
-            </div>
-          )}
+
           {bestFare && (
             <div className="mb-4 rounded-xl border border-[#00FF00]/30 bg-[#0d1508] px-4 py-3">
-              <p className="text-xs text-slate-400">Best option</p>
+              <p className="text-xs text-slate-400">Best estimate</p>
               <p className="text-lg font-bold text-[#00FF00]">{bestFare.fareDisplay}</p>
               <p className="text-xs text-slate-400">{PROVIDER_META[bestFare.provider].label} {bestFare.rideType} · {bestFare.eta} · {bestFare.distance}</p>
             </div>
           )}
+
           <div className="space-y-2">
             {fares.map((fare, idx) => {
               const meta = PROVIDER_META[fare.provider];
@@ -397,6 +188,7 @@ export function RidePanel({ authToken, userMobile, city, onClose, initialFrom = 
               );
             })}
           </div>
+          <p className="text-[11px] text-slate-500 text-center mt-3">AI fare estimates · Actual fares may vary · Tap Book to open app</p>
         </div>
       )}
     </section>
