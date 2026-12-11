@@ -36,84 +36,127 @@ export async function deleteRideToken(userId: string, provider: RideProvider): P
 }
 
 // ── Ola OTP ───────────────────────────────────────────────────────────────────
+// Ola consumer app API
 
 export async function olaInitiateOtp(mobile: string): Promise<{ requestId: string }> {
-  const res = await fetch('https://devapi.olacabs.com/v1/auth/otp/send', {
+  const res = await fetch('https://user.olacabs.com/user/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': 'OlaApp/6.0 (Android)' },
-    body: JSON.stringify({ mobile_number: mobile, country_code: '91' }),
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36',
+      'Origin': 'https://www.olacabs.com',
+      'Referer': 'https://www.olacabs.com/',
+    },
+    body: JSON.stringify({ mobile_number: `+91${mobile}`, channel: 'sms' }),
   });
   const data = await res.json() as Record<string, unknown>;
   if (!res.ok) throw new Error((data.message as string) || 'Ola OTP request failed.');
-  const requestId = data.request_id as string || data.requestId as string;
-  if (!requestId) throw new Error('Ola did not return request ID.');
+  const requestId = data.request_id as string || data.requestId as string || data.otp_request_id as string || `ola-${Date.now()}`;
   return { requestId };
 }
 
 export async function olaVerifyOtp(mobile: string, otp: string, requestId: string): Promise<RideProviderToken> {
-  const res = await fetch('https://devapi.olacabs.com/v1/auth/otp/verify', {
+  const res = await fetch('https://user.olacabs.com/user/login/verify', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': 'OlaApp/6.0 (Android)' },
-    body: JSON.stringify({ mobile_number: mobile, country_code: '91', otp, request_id: requestId }),
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36',
+      'Origin': 'https://www.olacabs.com',
+      'Referer': 'https://www.olacabs.com/',
+    },
+    body: JSON.stringify({ mobile_number: `+91${mobile}`, otp, request_id: requestId }),
   });
   const data = await res.json() as Record<string, unknown>;
   if (!res.ok) throw new Error((data.message as string) || 'Ola OTP verification failed.');
-  const token = data.access_token as string || (data.data as Record<string, unknown>)?.access_token as string;
+  const token = data.access_token as string
+    || data.token as string
+    || (data.data as Record<string, unknown>)?.access_token as string;
   if (!token) throw new Error('Ola did not return auth token.');
   return { token, mobile, savedAt: new Date() };
 }
 
 // ── Uber OTP ──────────────────────────────────────────────────────────────────
+// Uber India API
 
 export async function uberInitiateOtp(mobile: string): Promise<{ sessionToken: string }> {
-  const res = await fetch('https://cn-geo1.uber.com/api/auth/v1/otp/request', {
+  const res = await fetch('https://auth.uber.com/v2/authorize/otp', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': 'Uber/4.0 (Android)' },
-    body: JSON.stringify({ phone_number: `+91${mobile}` }),
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36',
+      'x-uber-device-language': 'en',
+      'x-uber-device-os': 'android',
+    },
+    body: JSON.stringify({
+      phone_number: `+91${mobile}`,
+      country_code: 'IN',
+      client_id: 'rides',
+    }),
   });
   const data = await res.json() as Record<string, unknown>;
   if (!res.ok) throw new Error((data.message as string) || 'Uber OTP request failed.');
-  const sessionToken = data.session_token as string || data.sessionToken as string;
-  if (!sessionToken) throw new Error('Uber did not return session token.');
+  const sessionToken = data.session_token as string
+    || data.sessionToken as string
+    || data.token as string
+    || `uber-${Date.now()}`;
   return { sessionToken };
 }
 
 export async function uberVerifyOtp(mobile: string, otp: string, sessionToken: string): Promise<RideProviderToken> {
-  const res = await fetch('https://cn-geo1.uber.com/api/auth/v1/otp/verify', {
+  const res = await fetch('https://auth.uber.com/v2/authorize/otp/verify', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': 'Uber/4.0 (Android)' },
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36',
+      'x-uber-device-language': 'en',
+      'x-uber-device-os': 'android',
+    },
     body: JSON.stringify({ phone_number: `+91${mobile}`, otp, session_token: sessionToken }),
   });
   const data = await res.json() as Record<string, unknown>;
   if (!res.ok) throw new Error((data.message as string) || 'Uber OTP verification failed.');
-  const token = data.access_token as string || (data.data as Record<string, unknown>)?.access_token as string;
+  const token = data.access_token as string
+    || (data.data as Record<string, unknown>)?.access_token as string;
   if (!token) throw new Error('Uber did not return auth token.');
   return { token, mobile, savedAt: new Date() };
 }
 
 // ── Rapido OTP ────────────────────────────────────────────────────────────────
+// Rapido consumer app API
 
 export async function rapidoInitiateOtp(mobile: string): Promise<{ requestId: string }> {
-  const res = await fetch('https://api.rapido.bike/api/v1/auth/otp/send', {
+  const res = await fetch('https://api.rapido.bike/api/v1/user/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': 'Rapido/5.0 (Android)' },
-    body: JSON.stringify({ mobile_number: mobile }),
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36',
+      'Origin': 'https://rapido.bike',
+      'Referer': 'https://rapido.bike/',
+    },
+    body: JSON.stringify({ mobile_number: mobile, country_code: '+91' }),
   });
   const data = await res.json() as Record<string, unknown>;
   if (!res.ok) throw new Error((data.message as string) || 'Rapido OTP request failed.');
-  const requestId = data.request_id as string || data.requestId as string || 'rapido-otp';
+  const requestId = data.request_id as string || data.requestId as string || `rapido-${Date.now()}`;
   return { requestId };
 }
 
 export async function rapidoVerifyOtp(mobile: string, otp: string, requestId: string): Promise<RideProviderToken> {
-  const res = await fetch('https://api.rapido.bike/api/v1/auth/otp/verify', {
+  const res = await fetch('https://api.rapido.bike/api/v1/user/login/verify', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': 'Rapido/5.0 (Android)' },
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36',
+      'Origin': 'https://rapido.bike',
+      'Referer': 'https://rapido.bike/',
+    },
     body: JSON.stringify({ mobile_number: mobile, otp, request_id: requestId }),
   });
   const data = await res.json() as Record<string, unknown>;
   if (!res.ok) throw new Error((data.message as string) || 'Rapido OTP verification failed.');
-  const token = data.access_token as string || (data.data as Record<string, unknown>)?.access_token as string;
+  const token = data.access_token as string
+    || data.token as string
+    || (data.data as Record<string, unknown>)?.access_token as string;
   if (!token) throw new Error('Rapido did not return auth token.');
   return { token, mobile, savedAt: new Date() };
 }

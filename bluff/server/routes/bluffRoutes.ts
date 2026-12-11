@@ -18,6 +18,21 @@ import { analyzeMultimodalSearch } from '../services/multimodalService.ts';
 import { evaluateHealthKeeperBasic } from '../services/healthService.ts';
 import { fetchDynamicModels } from '../services/modelsService.ts';
 import { isAzureOpenAiConfigured } from '../lib/llmClient.ts';
+import {
+  swiggyInitiateOtp, swiggyVerifyOtp,
+  zomatoInitiateOtp, zomatoVerifyOtp,
+  saveProviderToken, getProviderToken, deleteProviderToken,
+  type FoodProvider,
+} from '../services/providerAuthService.ts';
+import { compareFoodPrices } from '../services/foodService.ts';
+import {
+  olaInitiateOtp, olaVerifyOtp,
+  uberInitiateOtp, uberVerifyOtp,
+  rapidoInitiateOtp, rapidoVerifyOtp,
+  saveRideToken, getRideToken, deleteRideToken,
+  type RideProvider,
+} from '../services/rideAuthService.ts';
+import { compareRideFares, searchAddress } from '../services/rideService.ts';
 
 export const bluffRouter = Router();
 
@@ -305,6 +320,201 @@ bluffRouter.post('/search/models', async (req, res) => {
   } catch (err) {
     const formatted = formatApiError(err, 'Failed to fetch models.');
     res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+// ── Food routes ───────────────────────────────────────────────────────────────
+
+async function getAuthUserFromReq(req: any) {
+  const authHeader = req.headers.authorization ?? '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) return null;
+  return verifySessionToken(token);
+}
+
+bluffRouter.get('/food/status', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const [swiggy, zomato] = await Promise.all([
+    getProviderToken(user.id, 'swiggy'),
+    getProviderToken(user.id, 'zomato'),
+  ]);
+  return res.json({
+    swiggy: swiggy ? { connected: true, mobile: swiggy.mobile, savedAt: swiggy.savedAt } : { connected: false },
+    zomato: zomato ? { connected: true, mobile: zomato.mobile, savedAt: zomato.savedAt } : { connected: false },
+  });
+});
+
+bluffRouter.post('/food/auth/initiate', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { provider, mobile } = req.body ?? {};
+  if (!provider || !mobile) return res.status(400).json({ error: 'provider and mobile are required.' });
+  if (provider !== 'swiggy' && provider !== 'zomato') return res.status(400).json({ error: 'Invalid provider.' });
+  const cleanMobile = String(mobile).replace(/\D/g, '').slice(-10);
+  if (!/^\d{10}$/.test(cleanMobile)) return res.status(400).json({ error: 'Invalid mobile number.' });
+  try {
+    if (provider === 'swiggy') {
+      const result = await swiggyInitiateOtp(cleanMobile);
+      return res.json({ success: true, otpToken: result.otpToken, provider });
+    } else {
+      const result = await zomatoInitiateOtp(cleanMobile);
+      return res.json({ success: true, requestId: result.requestId, provider });
+    }
+  } catch (err) {
+    return res.status(422).json({ error: err instanceof Error ? err.message : 'Failed to send OTP.' });
+  }
+});
+
+bluffRouter.post('/food/auth/verify', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { provider, mobile, otp, otpToken, requestId } = req.body ?? {};
+  if (!provider || !mobile || !otp) return res.status(400).json({ error: 'provider, mobile and otp are required.' });
+  const cleanMobile = String(mobile).replace(/\D/g, '').slice(-10);
+  try {
+    let providerToken;
+    if (provider === 'swiggy') {
+      if (!otpToken) return res.status(400).json({ error: 'otpToken is required for Swiggy.' });
+      providerToken = await swiggyVerifyOtp(cleanMobile, String(otp), String(otpToken));
+    } else if (provider === 'zomato') {
+      if (!requestId) return res.status(400).json({ error: 'requestId is required for Zomato.' });
+      providerToken = await zomatoVerifyOtp(cleanMobile, String(otp), String(requestId));
+    } else {
+      return res.status(400).json({ error: 'Invalid provider.' });
+    }
+    await saveProviderToken(user.id, provider as FoodProvider, providerToken);
+    return res.json({ success: true, provider, mobile: cleanMobile });
+  } catch (err) {
+    return res.status(422).json({ error: err instanceof Error ? err.message : 'OTP verification failed.' });
+  }
+});
+
+bluffRouter.delete('/food/auth/disconnect', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { provider } = req.body ?? {};
+  if (provider !== 'swiggy' && provider !== 'zomato') return res.status(400).json({ error: 'Invalid provider.' });
+  await deleteProviderToken(user.id, provider as FoodProvider);
+  return res.json({ success: true });
+});
+
+bluffRouter.post('/food/compare', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { query, lat, lon } = req.body ?? {};
+  if (!query) return res.status(400).json({ error: 'query is required.' });
+  try {
+    const result = await compareFoodPrices(user.id, String(query).trim(), typeof lat === 'number' ? lat : 12.9716, typeof lon === 'number' ? lon : 77.5946);
+    return res.json(result);
+  } catch (err) {
+    return res.status(422).json({ error: err instanceof Error ? err.message : 'Food comparison failed.' });
+  }
+});
+
+// ── Ride routes ───────────────────────────────────────────────────────────────
+
+bluffRouter.get('/ride/status', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const [ola, uber, rapido] = await Promise.all([
+    getRideToken(user.id, 'ola'),
+    getRideToken(user.id, 'uber'),
+    getRideToken(user.id, 'rapido'),
+  ]);
+  return res.json({
+    ola: ola ? { connected: true, mobile: ola.mobile } : { connected: false },
+    uber: uber ? { connected: true, mobile: uber.mobile } : { connected: false },
+    rapido: rapido ? { connected: true, mobile: rapido.mobile } : { connected: false },
+  });
+});
+
+bluffRouter.get('/ride/address', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+  if (!q) return res.status(400).json({ error: 'q is required.' });
+  try {
+    const suggestions = await searchAddress(q, city);
+    return res.json(suggestions);
+  } catch (err) {
+    return res.status(422).json({ error: err instanceof Error ? err.message : 'Address search failed.' });
+  }
+});
+
+bluffRouter.post('/ride/auth/initiate', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { provider, mobile } = req.body ?? {};
+  if (!provider || !mobile) return res.status(400).json({ error: 'provider and mobile are required.' });
+  const cleanMobile = String(mobile).replace(/\D/g, '').slice(-10);
+  if (!/^\d{10}$/.test(cleanMobile)) return res.status(400).json({ error: 'Invalid mobile number.' });
+  try {
+    if (provider === 'ola') {
+      const r = await olaInitiateOtp(cleanMobile);
+      return res.json({ success: true, requestId: r.requestId, provider });
+    } else if (provider === 'uber') {
+      const r = await uberInitiateOtp(cleanMobile);
+      return res.json({ success: true, sessionToken: r.sessionToken, provider });
+    } else if (provider === 'rapido') {
+      const r = await rapidoInitiateOtp(cleanMobile);
+      return res.json({ success: true, requestId: r.requestId, provider });
+    }
+    return res.status(400).json({ error: 'Invalid provider. Use ola, uber, or rapido.' });
+  } catch (err) {
+    return res.status(422).json({ error: err instanceof Error ? err.message : 'Failed to send OTP.' });
+  }
+});
+
+bluffRouter.post('/ride/auth/verify', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { provider, mobile, otp, requestId, sessionToken } = req.body ?? {};
+  if (!provider || !mobile || !otp) return res.status(400).json({ error: 'provider, mobile and otp are required.' });
+  const cleanMobile = String(mobile).replace(/\D/g, '').slice(-10);
+  try {
+    let rideToken;
+    if (provider === 'ola') {
+      rideToken = await olaVerifyOtp(cleanMobile, String(otp), String(requestId ?? ''));
+    } else if (provider === 'uber') {
+      rideToken = await uberVerifyOtp(cleanMobile, String(otp), String(sessionToken ?? ''));
+    } else if (provider === 'rapido') {
+      rideToken = await rapidoVerifyOtp(cleanMobile, String(otp), String(requestId ?? ''));
+    } else {
+      return res.status(400).json({ error: 'Invalid provider.' });
+    }
+    await saveRideToken(user.id, provider as RideProvider, rideToken);
+    return res.json({ success: true, provider, mobile: cleanMobile });
+  } catch (err) {
+    return res.status(422).json({ error: err instanceof Error ? err.message : 'OTP verification failed.' });
+  }
+});
+
+bluffRouter.delete('/ride/auth/disconnect', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { provider } = req.body ?? {};
+  if (!['ola', 'uber', 'rapido'].includes(provider)) return res.status(400).json({ error: 'Invalid provider.' });
+  await deleteRideToken(user.id, provider as RideProvider);
+  return res.json({ success: true });
+});
+
+bluffRouter.post('/ride/compare', async (req, res) => {
+  const user = await getAuthUserFromReq(req);
+  if (!user) return res.status(401).json({ error: 'Authentication required.' });
+  const { pickupLat, pickupLon, dropLat, dropLon, fromName, toName } = req.body ?? {};
+  if (!pickupLat || !pickupLon || !dropLat || !dropLon) {
+    return res.status(400).json({ error: 'pickupLat, pickupLon, dropLat, dropLon are required.' });
+  }
+  try {
+    const result = await compareRideFares(
+      user.id,
+      Number(pickupLat), Number(pickupLon),
+      Number(dropLat), Number(dropLon),
+      String(fromName ?? ''), String(toName ?? '')
+    );
+    return res.json(result);
+  } catch (err) {
+    return res.status(422).json({ error: err instanceof Error ? err.message : 'Ride comparison failed.' });
   }
 });
 
