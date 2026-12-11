@@ -164,8 +164,10 @@ function DynamicModelStep({
               return (
                 <button key={model.id} type="button"
                   onClick={() => {
+                    // Don't prepend brand if model label already starts with it
+                    const q = model.label.toLowerCase().startsWith(brand.toLowerCase()) ? model.label : `${brand} ${model.label}`;
                     if (isMultiSelect) {
-                      if (!inBasket) onAddToBasket({ query: `${brand} ${model.label}`, vertical, category: category.label, brand });
+                      if (!inBasket) onAddToBasket({ query: q, vertical, category: category.label, brand });
                     } else if (activeCrossPlat) {
                       toggleCrossPlatform(model.label);
                     } else {
@@ -200,7 +202,8 @@ function DynamicModelStep({
             <button type="button"
               onClick={() => {
                 Array.from(crossPlatformSelected).forEach((label) => {
-                  onAddToBasket({ query: `${brand} ${label}`, vertical, category: category.label, brand });
+                  const q = label.toLowerCase().startsWith(brand.toLowerCase()) ? label : `${brand} ${label}`;
+                  onAddToBasket({ query: q, vertical, category: category.label, brand });
                 });
                 setCrossPlatformSelected(new Set());
                 setMultiSelectMode(false);

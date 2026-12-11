@@ -128,7 +128,6 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     setIntentResult(null);
     setIsDrilldownCollapsed(false);
     setActiveVertical(vertical);
-    // Find and select the matching category
     const list = vertical === 'qcom' ? QCOM_CATEGORIES : ECOM_CATEGORIES;
     const catMatch = list.find(
       (c) => c.label.toLowerCase().includes(category.toLowerCase()) ||
@@ -136,20 +135,28 @@ export function useBluffFlow(options?: UseBluffFlowOptions) {
     );
     if (catMatch) {
       setSelectedCategory(catMatch);
-      setSelectedBrand(brand);
+      // Check if brand exists in this category
+      const brandMatch = (catMatch.brands ?? catMatch.subItems ?? []).find(
+        (b) => b.toLowerCase() === brand.toLowerCase()
+      );
+      if (brandMatch) {
+        setSelectedBrand(brandMatch);
+        // Auto-select product type if only one exists for this brand
+        const types = getProductTypesForBrand(catMatch.label, brandMatch);
+        if (types.length === 1) setSelectedProductType(types[0]);
+        else setSelectedProductType(null);
+      } else {
+        setSelectedBrand(brand); // set even if not in catalog, DynamicModelStep will handle
+        setSelectedProductType(null);
+      }
     } else {
-      // No exact category match — just set brand and vertical, let user pick category
-      setSelectedBrand(null);
+      setSelectedBrand(brand);
+      setSelectedProductType(null);
     }
-    setSelectedProductType(null);
     setSelectedModel(null);
     setSelectedVariant(null);
     setFilledSlots({});
     setSkippedSlots([]);
-    // Scroll to drill-down
-    setTimeout(() => {
-      document.getElementById('drilldown-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
   }, []);
   const jumpToModelLevel = useCallback(() => {
     setSelectedModel(null);

@@ -51,14 +51,8 @@ class AppErrorBoundary extends Component<
   }
 }
 
-function LoginRequiredModal({
-  isOpen,
-  onClose,
-  onOpenProfile,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  onOpenProfile: () => void;
+function LoginRequiredModal({ isOpen, onClose, onOpenProfile }: {
+  isOpen: boolean; onClose: () => void; onOpenProfile: () => void;
 }) {
   if (!isOpen) return null;
   return (
@@ -72,9 +66,7 @@ function LoginRequiredModal({
           </svg>
         </div>
         <h2 className="text-lg font-semibold text-[#00FF00] mb-2">Login Required</h2>
-        <p className="text-sm text-slate-400 mb-6">
-          Please sign up or sign in to use BLUFF and compare prices across platforms.
-        </p>
+        <p className="text-sm text-slate-400 mb-6">Please sign up or sign in to use BLUFF.</p>
         <div className="flex gap-3">
           <button type="button" onClick={onClose}
             className="flex-1 min-h-[44px] rounded-xl border border-slate-700 text-slate-300 text-sm font-medium hover:bg-white/5 transition-colors">
@@ -119,15 +111,11 @@ export default function App() {
 
   const flow = useBluffFlow({
     onRedirectToChat: (promptText) => {
-      if (!currentUser) {
-        setLoginRequiredOpen(true);
-        return;
-      }
+      if (!currentUser) { setLoginRequiredOpen(true); return; }
       setIncomingChatPrompt({ id: Date.now(), text: promptText });
     },
   });
 
-  // Load saved session on mount
   useEffect(() => {
     const savedToken = localStorage.getItem('bluff_token');
     const savedUser = localStorage.getItem('bluff_user');
@@ -142,22 +130,14 @@ export default function App() {
     }
   }, []);
 
-  // Open news panel when news vertical selected
   useEffect(() => {
-    if (flow.activeVertical === 'news') {
-      setNewsPanelOpen(true);
-    } else {
-      setNewsPanelOpen(false);
-    }
+    setNewsPanelOpen(flow.activeVertical === 'news');
   }, [flow.activeVertical]);
 
   const requireLogin = (action: () => void) => {
     if (!currentUser) { setLoginRequiredOpen(true); return; }
     action();
   };
-
-  const handleOpenHealthKeeper = () => requireLogin(() => setHealthKeeperOpen(true));
-  const handleOpenReviewer = () => requireLogin(() => setReviewerOpen(true));
 
   const handleBluffSubmit = (skipIntent: boolean, query?: string, vertical?: 'ecom' | 'qcom') => {
     if (!currentUser) { setLoginRequiredOpen(true); return; }
@@ -179,15 +159,22 @@ export default function App() {
     flow.selectVertical(v);
   };
 
+  // Determine what the content panel shows — only ONE thing at a time, no stacking
+  const showNews = newsPanelOpen;
+  const showQueue = !showNews && flow.productQueue.length > 0;
+  const showResults = !showNews && !showQueue && (flow.comparison !== null || flow.isComparing);
+  const showDrilldown = !showNews && !showQueue && !showResults;
+
   return (
     <AppErrorBoundary>
       <Analytics />
-      <div className="min-h-screen bg-black text-slate-100 flex flex-col">
+      {/* Full-screen fixed layout — no page scroll */}
+      <div className="h-screen bg-black text-slate-100 flex flex-col overflow-hidden">
         <TopHeader
           userName={currentUser?.name ?? null}
           onOpenProfile={() => setProfileOpen(true)}
-          onOpenHealthKeeper={handleOpenHealthKeeper}
-          onOpenReviewer={handleOpenReviewer}
+          onOpenHealthKeeper={() => requireLogin(() => setHealthKeeperOpen(true))}
+          onOpenReviewer={() => requireLogin(() => setReviewerOpen(true))}
           onGoHome={() => {
             flow.resetToHome();
             setProfileOpen(false);
@@ -198,7 +185,8 @@ export default function App() {
           }}
         />
 
-        <main className="flex-1 w-full px-4 sm:px-6 pt-5 pb-16">
+        {/* Search strip — fixed, never scrolls away */}
+        <div className="w-full px-4 sm:px-6 pt-4 pb-2 shrink-0">
           <SearchHeroCard
             searchInputRef={flow.searchInputRef}
             searchText={flow.searchText}
@@ -220,20 +208,46 @@ export default function App() {
             onSubmit={(q, v) => handleBluffSubmit(false, q, v)}
             isBusy={flow.isAnalyzing || flow.isComparing}
           />
-
           {flow.errorMessage && (
-            <div role="alert" className="w-full max-w-5xl mx-auto mt-4 rounded-xl border border-red-500/60 bg-red-950/30 px-4 py-3 text-sm text-red-200 break-words">
+            <div role="alert" className="w-full max-w-5xl mx-auto mt-2 rounded-xl border border-red-500/60 bg-red-950/30 px-4 py-2.5 text-sm text-red-200 break-words">
               {flow.errorMessage}
             </div>
           )}
+        </div>
 
-          {/* News panel */}
-          {newsPanelOpen && (
+        {/* Content panel — fills remaining height, scrolls internally only */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-4 min-h-0">
+
+          {/* NEWS */}
+          {showNews && (
             <NewsPanel onClose={() => { setNewsPanelOpen(false); flow.resetToHome(); }} />
           )}
 
-          {/* Drill-down tiles */}
-          {!newsPanelOpen && (
+          {/* MULTI-ITEM QUEUE — replaces drill-down when active */}
+          {showQueue && (
+            <MultiItemQueuePanel
+              items={flow.productQueue}
+              onToggleExpand={flow.toggleQueueItemExpand}
+              onSelectSlotOption={flow.selectQueueItemSlot}
+              onSkipItemSlots={flow.skipQueueItemSlots}
+              onCompareItemNow={flow.compareQueueItemNow}
+              onRemoveItem={flow.removeQueueItem}
+              onClearAll={flow.clearQueue}
+            />
+          )}
+
+          {/* COMPARISON RESULTS — replaces drill-down when results are ready */}
+          {showResults && (
+            <ComparisonTable
+              comparison={flow.comparison}
+              isLoading={flow.isComparing}
+              onClose={() => { flow.closeComparison(); flow.clearBasket(); }}
+              basket={flow.compareMode === 'cross-product' ? flow.basket : []}
+            />
+          )}
+
+          {/* DRILL-DOWN TILES — default state */}
+          {showDrilldown && (
             <CategoryDrilldownPanel
               activeVertical={flow.activeVertical}
               categories={flow.categoriesForVertical}
@@ -266,28 +280,7 @@ export default function App() {
               onJumpToBrandLevel={flow.jumpToBrandLevel}
             />
           )}
-
-          {/* Multi-item queue */}
-          {flow.productQueue.length > 0 && (
-            <MultiItemQueuePanel
-              items={flow.productQueue}
-              onToggleExpand={flow.toggleQueueItemExpand}
-              onSelectSlotOption={flow.selectQueueItemSlot}
-              onSkipItemSlots={flow.skipQueueItemSlots}
-              onCompareItemNow={flow.compareQueueItemNow}
-              onRemoveItem={flow.removeQueueItem}
-              onClearAll={flow.clearQueue}
-            />
-          )}
-
-          {/* Comparison table */}
-          <ComparisonTable
-            comparison={flow.comparison}
-            isLoading={flow.isComparing}
-            onClose={() => { flow.closeComparison(); flow.clearBasket(); }}
-            basket={flow.compareMode === 'cross-product' ? flow.basket : []}
-          />
-        </main>
+        </div>
 
         <BluffChatPanel
           userName={currentUser?.name ?? null}
@@ -323,7 +316,6 @@ export default function App() {
             setAuthToken(null);
             localStorage.removeItem('bluff_token');
             localStorage.removeItem('bluff_user');
-            // authToken used only for future authenticated API calls
             void authToken;
           }}
           onRequestLocation={() => {}}
